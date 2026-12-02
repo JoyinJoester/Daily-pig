@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Daily Pig · 今日猪圈</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <canvas id="stage"></canvas>
+
+  <header class="hud-top">
+    <div class="brand-cluster">
+      <button type="button" class="ranch-pill" id="btnRosterToggle" title="展开 / 收起猪圈榜单">
+        <span class="logo-wrap">
+          <canvas id="logoPig" width="96" height="96"></canvas>
+        </span>
+        <span class="ranch-meta">
+          <span class="ranch-title-row">
+            <strong>Daily Pig</strong>
+            <em class="rc-tag" id="rcTag">示例</em>
+          </span>
+          <span class="ranch-sub" id="rcName">pig-garden/daily-pig</span>
+        </span>
+        <span class="ranch-stats">
+          <span><b id="rcPigs">0</b><i>猪</i></span>
+          <span class="sep"></span>
+          <span><b id="rcCommits">0</b><i>贡献</i></span>
+          <span class="sep hide-xs"></span>
+          <span class="hide-xs king-stat"><b id="rcKing">-</b><i>最强</i></span>
+        </span>
+        <span class="chev" aria-hidden="true">&#9662;</span>
+      </button>
+    </div>
+
+    <div class="status-cluster">
+      <button type="button" class="atmo-chip" id="btnAtmo" title="点击随机切换天色与天气">
+        <span class="atmo-dot" id="atmoDot"></span>
+        <span id="atmoLabel">晴朗白天</span>
+      </button>
+      <div class="event-pill" id="eventPill" hidden>
+        <span class="event-name" id="eventPillText">猪圈巡游</span>
+        <span class="event-bar"><i id="eventPillBar"></i></span>
+      </div>
+      <div class="br-hud" id="brHud" hidden>
+        <span class="br-live-dot"></span>
+        <span class="br-alive">存活 <b id="brAlive">0</b>/<i id="brTotal">0</i></span>
+        <span class="br-sep"></span>
+        <span class="br-phase" id="brPhase">第 1 圈</span>
+        <span class="br-sep hide-xs"></span>
+        <span class="br-killer hide-xs" id="brTopKiller">淘汰王 -</span>
+      </div>
+    </div>
+
+    <div class="tools-cluster">
+      <form class="repo-box" id="repoForm" autocomplete="off">
+        <svg class="ico search-ico" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <circle cx="9" cy="9" r="5.5" stroke="currentColor" stroke-width="2"/>
+          <path d="M13.5 13.5L17 17" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+        <input id="repoInput" placeholder="owner/repo，如 vuejs/core" spellcheck="false">
+        <button type="submit" class="btn-load" id="loadBtn">拉取</button>
+      </form>
+
+      <div class="mini-tools">
+        <button type="button" class="chip-btn" id="btnRandomCrew" title="随机生成一窝全新猪猪">
+          <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <rect x="3" y="3" width="14" height="14" rx="3.5" stroke="currentColor" stroke-width="1.8"/>
+            <circle cx="7.2" cy="7.2" r="1.2" fill="currentColor"/>
+            <circle cx="12.8" cy="7.2" r="1.2" fill="currentColor"/>
+            <circle cx="10" cy="10" r="1.2" fill="currentColor"/>
+            <circle cx="7.2" cy="12.8" r="1.2" fill="currentColor"/>
+            <circle cx="12.8" cy="12.8" r="1.2" fill="currentColor"/>
+          </svg>
+          <span class="hide-sm">随机猪群</span>
+        </button>
+
+        <div class="chaos-seg" id="chaosSwitch" role="group" aria-label="随机热度">
+          <button type="button" data-chaos="0">悠闲</button>
+          <button type="button" data-chaos="1" class="on">热闹</button>
+          <button type="button" data-chaos="2">暴走</button>
+        </div>
+
+        <button type="button" class="chip-btn sound-btn" id="btnSound" title="开关牧场音效与氛围音（快捷键 M）" aria-pressed="false">
+          <svg class="ico ico-sound-off" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M3.5 8v4h3.2l4.3 3.5V4.5L6.7 8H3.5z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+            <path d="M14 8l3.5 4M17.5 8L14 12" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+          </svg>
+          <span class="eq-bars" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="sound-txt hide-sm">音效</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <aside class="roster-drawer" id="rosterDrawer" hidden>
+    <div class="roster-head">
+      <div>
+        <h2>猪圈花名册</h2>
+        <p>点小猪定位并逗它 · 点草地随手投喂</p>
+      </div>
+      <button type="button" class="x-mini" id="btnRosterClose" aria-label="关闭榜单">&times;</button>
+    </div>
+    <div class="roster-list" id="rosterList"></div>
+  </aside>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <div class="kill-feed" id="killFeed" aria-live="polite"></div>
+
+  <footer class="dock">
+    <div class="log-wrap">
+      <div class="log" id="log"></div>
+    </div>
+
+    <div class="acts" role="toolbar" aria-label="猪圈操作">
+      <button type="button" class="act-btn br-btn" id="btnBR">
+        <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M10.5 2.5c.4 2.7-1.4 4.1-2.5 5.4-1.3 1.5-2 3-2 4.6a4.5 4.5 0 009 0c0-2.8-1.8-5.3-4.5-10z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+          <path d="M10 11.2c.8.9 1.3 1.7 1.3 2.6a1.6 1.6 0 01-3.2 0c0-.9.7-1.7 1.9-2.6z" fill="currentColor"/>
+        </svg>
+        <span id="btnBRText">大逃杀</span>
+      </button>
+      <button type="button" class="act-btn" id="btnEvent">
+        <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M10 2.8l1.9 4.5 4.9.4-3.7 3.2 1.1 4.8L10 13.1l-4.2 2.6 1.1-4.8-3.7-3.2 4.9-.4L10 2.8z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+        </svg>
+        <span>随机事件</span>
+      </button>
+
+      <button type="button" class="act-btn treat-btn" id="btnTreat">
+        <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M10 6.5c-3 0-5.2 2.2-5.2 5.2 0 3.2 2.4 5.5 5.2 5.5s5.2-2.3 5.2-5.5c0-3-2.2-5.2-5.2-5.2z" stroke="currentColor" stroke-width="1.7"/>
+          <path d="M10 6.5c0-2 1.2-3.5 3-3.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+          <circle cx="8" cy="10.2" r="1" fill="currentColor"/>
+        </svg>
+        <span>撒零食</span>
+      </button>
+
+      <button type="button" class="act-btn ult-btn" id="btnUlt">
+        <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <circle cx="10" cy="10" r="7" stroke="currentColor" stroke-width="1.7"/>
+          <path d="M3.4 10h13.2M10 3v14M5.4 5.2c2.2 2.8 2.2 6.8 0 9.6M14.6 5.2c-2.2 2.8-2.2 6.8 0 9.6" stroke="currentColor" stroke-width="1.3"/>
+        </svg>
+        <span>放必杀</span>
+      </button>
+
+      <button type="button" class="act-btn primary" id="btnBadge">
+        <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M3.5 14.5l1.3-7.5 3.6 3.2L10 5.2l1.6 5 3.6-3.2 1.3 7.5H3.5z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+          <path d="M4.5 17h11" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+        </svg>
+        <span>最强徽章</span>
+      </button>
+
+      <button type="button" class="act-btn icon-only" id="btnReset" title="重新开张">
+        <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M15.8 8A6.2 6.2 0 1016 12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          <path d="M16.2 4.4V8.2h-3.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+    </div>
+  </footer>
+
+  <div class="modal" id="modal" hidden>
+    <div class="sheet">
+      <div class="sheet-head">
+        <div>
+          <h2>本日最强猪徽章</h2>
+          <p class="sheet-sub" id="badgeSub">纯 Noto 小猪绘制 · 可直接贴进 GitHub README</p>
+        </div>
+        <button type="button" class="x" id="btnClose" aria-label="关闭">&times;</button>
+      </div>
+
+      <div class="badge-themes" id="badgeThemes" role="group" aria-label="徽章配色">
+        <button type="button" data-theme="meadow" class="on">蜜桃晴空</button>
+        <button type="button" data-theme="sunset">落日麦田</button>
+        <button type="button" data-theme="berry">莓果夜话</button>
+      </div>
+
+      <div class="badge-preview"><img id="badgeImg" alt="本日最强猪徽章"></div>
+
+      <div class="sheet-acts">
+        <button type="button" id="btnDownload" class="primary">下载 PNG 徽章</button>
+        <button type="button" id="btnCopyMd">复制 Markdown</button>
+      </div>
+      <pre class="md" id="mdBox"></pre>
+    </div>
+  </div>
+
+  <div class="modal" id="brModal" hidden>
+    <div class="sheet br-sheet">
+      <div class="sheet-head">
+        <div>
+          <span class="br-win-kicker">BATTLE ROYALE CHAMPION</span>
+          <h2 id="brWinTitle">大吉大利，今晚吃猪！</h2>
+        </div>
+        <button type="button" class="x" id="btnBrClose" aria-label="关闭">&times;</button>
+      </div>
+      <div class="br-winner-card">
+        <div class="br-winner-avatar">
+          <canvas id="brWinnerCanvas" width="160" height="160"></canvas>
+        </div>
+        <div class="br-winner-info">
+          <div class="br-winner-name-row">
+            <strong id="brWinName">-</strong>
+            <span class="br-winner-trait" id="brWinTrait">-</span>
+          </div>
+          <p class="br-winner-stats" id="brWinStats">0 淘汰 · 存活 0s</p>
+        </div>
+      </div>
+      <div class="br-podium" id="brPodium"></div>
+      <div class="sheet-acts">
+        <button type="button" id="btnBrAgain" class="primary">再来一局大逃杀</button>
+        <button type="button" id="btnBrBadge">导出吃鸡徽章</button>
+        <button type="button" id="btnBrExit">返回日常牧场</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 素材放在本目录的 assets/ 里，不用 ../assets：有些预览器 / 内嵌浏览器
+     只挂载当前目录，向上的相对路径会被挡掉，结果就是「猪全都不见了」。
+     这边的文件是副本，源文件仍在 ../../assets/，改完跑 _dev/sync-assets.mjs 同步。 -->
+<script src="assets/lib/lottie.min.js"></script>
+<script src="assets/emoji/marks.js"></script>
+<script src="assets/emoji/scenery.js"></script>
+<script src="assets/emoji/pig-data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

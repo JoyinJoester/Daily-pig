@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>猪猪牧场 · Pig Garden</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+  <canvas id="stage"></canvas>
+
+  <header class="hud topbar">
+    <div class="brand">
+      <span class="logo">🐷</span>
+      <div class="brand-text">
+        <h1>猪猪牧场</h1>
+        <p>Google Noto Emoji 小猪 · 会走会跑会打滚</p>
+      </div>
+    </div>
+    <nav class="nav">
+      <a href="daily-pig/">每日猪猪</a>
+      <a href="showcase.html">动作实验室</a>
+    </nav>
+    <div class="stats">
+      <div class="stat"><b id="statPigs">0</b><span>只猪</span></div>
+      <div class="stat"><b id="statEat">0</b><span>已投喂</span></div>
+      <div class="stat"><b id="statMoves">0</b><span>/ 16 动作</span></div>
+    </div>
+  </header>
+
+  <aside class="hud panel" id="movePanel">
+    <button class="panel-toggle" id="moveToggle">
+      <span>动作图鉴</span><i id="moveCount">0/16</i>
+    </button>
+    <div class="panel-body">
+      <div class="move-grid" id="moveGrid"></div>
+      <p class="panel-hint">点一下，让全场小猪一起表演</p>
+    </div>
+  </aside>
+
+  <div class="hud dock">
+    <div class="tool-group" id="toolGroup">
+      <button class="tool active" data-tool="apple"><span>🍎</span><em>苹果</em></button>
+      <button class="tool" data-tool="carrot"><span>🥕</span><em>胡萝卜</em></button>
+      <button class="tool" data-tool="flower"><span>🌼</span><em>小花</em></button>
+      <button class="tool" data-tool="ball"><span>⚽</span><em>足球</em></button>
+      <button class="tool" data-tool="hand"><span>🤚</span><em>摸摸</em></button>
+    </div>
+    <div class="dock-actions">
+      <button class="ghost" id="btnAdd">＋ 召唤</button>
+      <button class="ghost icon" id="btnSound" title="音效开关">🔊</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <div id="loader">
+    <div class="loader-box">
+      <div class="loader-pig">🐷</div>
+      <p class="loader-title">正在把 Noto 小猪叫醒…</p>
+      <div class="bar"><i id="loadBar"></i></div>
+      <p class="loader-tip">预渲染 72 帧动画</p>
+    </div>
+  </div>
+</div>
+<script src="assets/lib/lottie.min.js"></script>
+<script src="assets/emoji/pig-data.js"></script>
+<script src="assets/emoji/ball.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

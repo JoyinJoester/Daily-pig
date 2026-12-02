@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Noto 小猪动作实验室 · Pig Lab</title>
+<link rel="stylesheet" href="showcase.css">
+</head>
+<body>
+<div id="app">
+  <canvas id="stage"></canvas>
+
+  <header class="hud topbar">
+    <div class="brand">
+      <span class="logo"></span>
+      <div class="brand-text">
+        <h1>Noto 小猪动作实验室</h1>
+        <p>Google Noto Emoji 小猪 · 25 种动作 · 8 种表情 · 双猪对战</p>
+      </div>
+    </div>
+    <nav class="tabs">
+      <button class="tab on" data-mode="gallery">动作图鉴</button>
+      <button class="tab" data-mode="battle">双猪对战</button>
+      <button class="tab icon" id="btnSound" title="音效开关">♪</button>
+    </nav>
+  </header>
+
+  <section class="hud info" id="info">
+    <div class="info-top">
+      <span class="idx" id="infoIdx">01</span>
+      <b id="infoName">待机</b>
+      <i id="infoEn">IDLE</i>
+    </div>
+    <p class="desc" id="infoDesc">呼吸起伏，等待指令。</p>
+    <div class="prog"><i id="progBar"></i></div>
+  </section>
+
+  <section class="hud battlebar" id="battleBar">
+    <div class="fighter">
+      <div class="fname"><span class="dot a"></span>团团</div>
+      <div class="hp"><i id="hpA"></i></div>
+    </div>
+    <div class="vs">VS</div>
+    <div class="fighter right">
+      <div class="fname"><span class="dot b"></span>圆圆</div>
+      <div class="hp"><i id="hpB"></i></div>
+    </div>
+    <div class="round" id="roundInfo">准备开始</div>
+  </section>
+
+  <div class="banner" id="banner"><b id="bannerText"></b><span id="bannerSub"></span></div>
+
+  <footer class="hud dock">
+    <div class="facebar" id="faceBar">
+      <span class="facebar-t">表情</span>
+      <div class="facebar-list" id="faceList"></div>
+    </div>
+    <div class="strip" id="strip"></div>
+    <div class="battle-actions" id="battleActions">
+      <button class="btn primary" id="btnFight">开始对战</button>
+      <button class="btn" id="btnReset">重来</button>
+      <span class="hint">两只小猪自动互相冲撞，看谁先站不住</span>
+    </div>
+  </footer>
+
+  <div id="loader">
+    <div class="loader-box">
+      <div class="loader-pig"></div>
+      <p class="loader-title">正在把 Noto 小猪叫醒…</p>
+      <div class="bar"><i id="loadBar"></i></div>
+      <p class="loader-tip">把 Lottie 矢量逐帧烘成图集</p>
+    </div>
+  </div>
+</div>
+<script src="assets/lib/lottie.min.js"></script>
+<script src="assets/emoji/pig-data.js"></script>
+<script src="assets/emoji/angry-data.js"></script>
+<script src="assets/emoji/ball.js"></script>
+<script src="showcase.js"></script>
+</body>
+</html>
