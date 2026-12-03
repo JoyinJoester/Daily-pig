@@ -19,6 +19,20 @@ const damp = (a, b, r, dt) => lerp(a, b, 1 - Math.exp(-r * dt));
 const dist2 = (a, b) => (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y);
 const sgn = (v) => (v < 0 ? -1 : 1);
 const pad2 = (n) => String(n).padStart(2, '0');
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+}[c]));
+function fitText(g, text, maxW) {
+  const s = String(text ?? '');
+  if (maxW <= 12 || g.measureText(s).width <= maxW) return s;
+  let lo = 0, hi = s.length;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (g.measureText(s.slice(0, mid) + '…').width <= maxW) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo > 0 ? s.slice(0, lo) + '…' : '…';
+}
 
 /* ------------------------------ 常量 ------------------------------ */
 const FRAMES = 16, COLS = 8, ROWS = 2, FCELL = 320;
@@ -128,6 +142,7 @@ const Sfx = {
   noiseBuf: null,
   rainNode: null,
   rainGain: null,
+  panners: Object.create(null),
   cds: Object.create(null),
   beatAcc: 0,
   beatStep: 0,
@@ -179,7 +194,15 @@ const Sfx = {
     this.on = !!on;
     if (!this.on) {
       if (this.rainGain && this.ac) {
-        this.rainGain.gain.setTargetAtTime(0.0001, this.ac.currentTime, 0.08);
+        this.rainGain.gain.setTargetAtTime(0.0001, this.ac.currentTime, 0.05);
+      }
+      if (this.rainNode) {
+        const node = this.rainNode;
+        const gain = this.rainGain;
+        this.rainNode = null;
+        this.rainGain = null;
+        try { node.stop(this.ac ? this.ac.currentTime + 0.15 : 0); } catch {}
+        setTimeout(() => { try { node.disconnect(); gain && gain.disconnect(); } catch {} }, 220);
       }
       if (this.master && this.ac) {
         this.master.gain.setTargetAtTime(0.0001, this.ac.currentTime, 0.05);
@@ -202,10 +225,15 @@ const Sfx = {
   dest(x) {
     const ac = this.ac;
     if (x == null || !W || typeof ac.createStereoPanner !== 'function') return this.master;
-    const p = ac.createStereoPanner();
-    p.pan.value = clamp((x / W) * 2 - 1, -0.72, 0.72);
-    p.connect(this.master);
-    return p;
+    // 量化成固定声道桶并复用，避免每次播放音效新建 StereoPannerNode 挂在 master 上不释放
+    const bucket = Math.round(clamp((x / W) * 2 - 1, -0.72, 0.72) * 5);
+    if (!this.panners[bucket]) {
+      const p = ac.createStereoPanner();
+      p.pan.value = bucket / 5;
+      p.connect(this.master);
+      this.panners[bucket] = p;
+    }
+    return this.panners[bucket];
   },
 
   osc(opt) {
@@ -916,13 +944,13 @@ const Scene = {
     }
 
     // 栅栏（只围后侧，不挡猪）
-    this.fence(g, horizon + (H - horizon) * 0.055, W);
+    this.fence(g, horizon + (H - horizon) * 0.055, W, atmo);
 
     // 泥坑
-    this.mud(g, this.pen.x, this.pen.y, this.pen.rx, this.pen.ry);
+    this.mud(g, this.pen.x, this.pen.y, this.pen.rx, this.pen.ry, atmo);
 
     // 食槽
-    this.troughDraw(g, this.trough.x, this.trough.y, this.trough.w);
+    this.troughDraw(g, this.trough.x, this.trough.y, this.trough.w, atmo);
 
     // 草叶 + 小花（Noto 🌿 🌱 🌾 🌷 🌼 🌸）
     for (const f of this.flora) {
@@ -987,47 +1015,62 @@ const Scene = {
     g.fill();
   },
 
-  fence(g, y, w) {
+  fence(g, y, w, atmo = ATMOS[0]) {
+    const id = atmo.id;
+    const dark = id === 'night' || id === 'twilight';
+    const postFill = id === 'night' ? '#585c74' : id === 'twilight' ? '#8c7a98' : id === 'rainy' ? '#b8b6aa' : id === 'sunset' ? '#e8c49a' : '#f0e0c8';
+    const railFill = id === 'night' ? '#666b84' : id === 'twilight' ? '#9c89a6' : id === 'rainy' ? '#c5c2b6' : id === 'sunset' ? '#f0cfa4' : '#f6e8d3';
+    const strokeCol = dark ? 'rgba(28,24,48,.52)' : 'rgba(150,120,80,.32)';
     const step = Math.max(44, w / 24);
     const postH = Math.min(46, (H - groundTop) * 0.24);
+    g.save();
     for (let x = -10; x < w + 20; x += step) {
       const h = postH * (0.78 + (x / w) * 0.02);
-      g.fillStyle = '#f0e0c8';
-      g.strokeStyle = 'rgba(150,120,80,.32)';
-      g.lineWidth = 1.3;
+      g.fillStyle = dark ? 'rgba(18,22,36,.24)' : 'rgba(60,96,34,.14)';
       g.beginPath();
-      g.roundRect ? g.roundRect(x, y - h, 9, h, 3) : g.rect(x, y - h, 9, h);
+      g.ellipse(x + 4.5, y + 1, 7, 2.4, 0, 0, TAU);
+      g.fill();
+
+      g.fillStyle = postFill;
+      g.strokeStyle = strokeCol;
+      g.lineWidth = 1.3;
+      roundRect(g, x, y - h, 9, h, 3.5);
       g.fill(); g.stroke();
     }
     for (let i = 0; i < 2; i++) {
       const yy = y - postH * (0.38 + i * 0.42);
-      g.fillStyle = '#f6e8d3';
-      g.strokeStyle = 'rgba(150,120,80,.28)';
+      g.fillStyle = railFill;
+      g.strokeStyle = strokeCol;
       g.lineWidth = 1.3;
-      g.beginPath();
-      g.roundRect ? g.roundRect(-10, yy - 4, w + 20, 8, 4) : g.rect(-10, yy - 4, w + 20, 8);
+      roundRect(g, -10, yy - 4, w + 20, 8, 4);
       g.fill(); g.stroke();
     }
+    g.restore();
   },
 
-  mud(g, x, y, rx, ry) {
+  mud(g, x, y, rx, ry, atmo = ATMOS[0]) {
+    const id = atmo.id;
+    const dark = id === 'night' || id === 'twilight';
+    const c0 = dark ? '#473a3c' : id === 'rainy' ? '#6d5742' : '#8a6a45';
+    const c1 = dark ? '#544648' : id === 'rainy' ? '#7c644b' : '#9b7a52';
+    const cFade = dark ? 'rgba(84,70,72,0)' : 'rgba(155,122,82,0)';
     g.save();
     const grd = g.createRadialGradient(x, y, ry * 0.2, x, y, rx);
-    grd.addColorStop(0, '#8a6a45');
-    grd.addColorStop(0.7, '#9b7a52');
-    grd.addColorStop(1, 'rgba(155,122,82,0)');
+    grd.addColorStop(0, c0);
+    grd.addColorStop(0.7, c1);
+    grd.addColorStop(1, cFade);
     g.fillStyle = grd;
     g.beginPath();
     g.ellipse(x, y, rx, ry, 0, 0, TAU);
     g.fill();
-    g.strokeStyle = 'rgba(120,92,58,.35)';
+    g.strokeStyle = dark ? 'rgba(28,22,32,.48)' : 'rgba(120,92,58,.35)';
     g.lineWidth = 2;
     g.beginPath();
     g.ellipse(x, y, rx * 0.82, ry * 0.78, 0, 0, TAU);
     g.stroke();
     // 泥点
     const r = mulberry(4412);
-    g.fillStyle = 'rgba(132,102,62,.4)';
+    g.fillStyle = dark ? 'rgba(98,84,86,.42)' : 'rgba(132,102,62,.4)';
     for (let i = 0; i < 7; i++) {
       g.beginPath();
       g.ellipse(x + (r() - 0.5) * rx * 1.5, y + (r() - 0.5) * ry * 1.4,
@@ -1037,17 +1080,19 @@ const Scene = {
     g.restore();
   },
 
-  troughDraw(g, x, y, w) {
+  troughDraw(g, x, y, w, atmo = ATMOS[0]) {
+    const id = atmo.id;
+    const dark = id === 'night' || id === 'twilight';
     g.save();
     // 影子
-    g.fillStyle = 'rgba(60,100,32,.14)';
+    g.fillStyle = dark ? 'rgba(14,18,32,.30)' : 'rgba(60,100,32,.16)';
     g.beginPath();
     g.ellipse(x, y + 4, w * 0.62, w * 0.15, 0, 0, TAU);
     g.fill();
     // 槽体
     const body = g.createLinearGradient(0, y - w * 0.34, 0, y + 2);
-    body.addColorStop(0, '#e8b98a');
-    body.addColorStop(1, '#c48d5c');
+    body.addColorStop(0, dark ? '#8d6c64' : id === 'rainy' ? '#b89474' : '#e8b98a');
+    body.addColorStop(1, dark ? '#634946' : id === 'rainy' ? '#916b4c' : '#c48d5c');
     g.fillStyle = body;
     g.beginPath();
     g.moveTo(x - w * 0.5, y - w * 0.30);
@@ -1056,15 +1101,15 @@ const Scene = {
     g.lineTo(x - w * 0.38, y + 1);
     g.closePath();
     g.fill();
-    g.strokeStyle = 'rgba(140,96,56,.42)';
+    g.strokeStyle = dark ? 'rgba(24,18,34,.55)' : 'rgba(140,96,56,.42)';
     g.lineWidth = 1.4;
     g.stroke();
     // 槽里的饲料
-    g.fillStyle = '#d9a45f';
+    g.fillStyle = dark ? '#8a6b48' : '#d9a45f';
     g.beginPath();
     g.ellipse(x, y - w * 0.30, w * 0.44, w * 0.10, 0, 0, TAU);
     g.fill();
-    g.fillStyle = 'rgba(255,236,180,.55)';
+    g.fillStyle = dark ? 'rgba(240,210,150,.38)' : 'rgba(255,236,180,.55)';
     for (let i = 0; i < 6; i++) {
       const r = mulberry(770 + i)();
       g.beginPath();
@@ -1555,53 +1600,6 @@ class Pig {
     this.clampIn();
   }
 
-  /* 擂台血条：比平时那条粗，两边的颜色分得开 */
-  drawFightBar(g, s) {
-    const f = this.fight;
-    const k = clamp(f.hp / ARENA_HP, 0, 1);
-    const w = clamp(s * 0.94, 56, 156);
-    const h = Math.max(7, s * 0.074);
-    const x = this.x - w / 2;
-    const y = this.y - this.lift - s * 1.04 - h;
-
-    g.save();
-    // 底槽 + 白边
-    g.shadowColor = 'rgba(58,36,44,.26)';
-    g.shadowBlur = Math.max(3, h * 0.8);
-    g.fillStyle = 'rgba(255,253,248,.62)';
-    roundRect(g, x, y, w, h, h / 2);
-    g.fill();
-    g.shadowBlur = 0;
-    g.strokeStyle = 'rgba(255,255,255,.92)';
-    g.lineWidth = Math.max(1.2, h * 0.16);
-    roundRect(g, x, y, w, h, h / 2);
-    g.stroke();
-
-    if (k > 0) {
-      // 纯色填充 + 顶部一道高光：渐变到白色会让后半截在浅色底槽上看不清
-      const fw = Math.max(h, w * k);
-      g.fillStyle = f.color;
-      roundRect(g, x, y, fw, h, h / 2);
-      g.fill();
-      g.save();
-      g.globalAlpha = 0.32;
-      g.fillStyle = '#ffffff';
-      roundRect(g, x + h * 0.18, y + h * 0.18, Math.max(1, fw - h * 0.36), h * 0.38, h * 0.19);
-      g.fill();
-      g.restore();
-    }
-
-    // 正在蓄力的一方，血条上压一道跳动的光
-    if (f.state === 'charge') {
-      g.globalAlpha = 0.35 + 0.35 * Math.sin(clock * 18);
-      g.fillStyle = '#fff6c8';
-      roundRect(g, x, y, w, h, h / 2);
-      g.fill();
-    }
-    g.restore();
-  }
-
-
   /* ---------------- 状态机 ---------------- */
   update(dt, mode) {
     this.st += dt;
@@ -1652,6 +1650,7 @@ class Pig {
     // 每帧重置姿态，再由动作叠加（不累积，避免漂移）
     this.sx = 1; this.sy = 1;
     this.lift = 0; this.rot = 0; this.tilt = 0;
+    this.alpha = 1;
     this.tint = damp(this.tint, 0, 6, dt);
     this.speed = 0;
     this.napping = false;
@@ -1768,13 +1767,13 @@ class Pig {
     if (tid === 'foodie') {
       const tgs = sorted.slice(0, Math.min(3, sorted.length));
       tgs.forEach((tg, idx) => {
-        setTimeout(() => {
-          if (this.dead || tg.dead) return;
+        World.after(() => {
+          if (this.dead || tg.dead || (BR.active && BR.over)) return;
           World.spawnShot(this, tg, pick(['apple', 'peach', 'corn']), BR.active ? 26 : 18, false);
         }, idx * 140);
       });
       World.pop(this.x, this.y - s * 1.05, '果蔬连射!', '#c85519');
-      log(`<b>${this.login}</b>[干饭王] 发动技能 <b>果蔬连射</b>！`, 'ult');
+      log(`<b>${esc(this.login)}</b>[干饭王] 发动技能 <b>果蔬连射</b>！`, 'ult');
     } else if (tid === 'brawler') {
       const dx = near.x - this.x, dy = near.y - this.y, d = Math.hypot(dx, dy) || 1;
       const leap = Math.min(d * 0.72, 220 * UNIT);
@@ -1789,7 +1788,7 @@ class Pig {
       World.rings.push({ x: near.x, y: near.y - near.size() * 0.4, t: 0, r: s * 1.05, color: '#ff5e84' });
       World.burst(near.x, near.y - near.size() * 0.4, 14, '#ff7aa2', { speed: 1.3, up: 120 });
       World.pop(this.x, this.y - s * 1.05, '野猪冲锋!', '#c92a5e');
-      log(`<b>${this.login}</b>[好斗] 发动 <b>野猪冲锋</b> 狠撞了 <b>${near.login}</b>！`, 'duel');
+      log(`<b>${esc(this.login)}</b>[好斗] 发动 <b>野猪冲锋</b> 狠撞了 <b>${esc(near.login)}</b>！`, 'duel');
     } else if (tid === 'slacker') {
       this.hp = Math.min(this.hpMax, this.hp + 22);
       this.hpShow = Math.max(this.hpShow, 3.0);
@@ -1803,7 +1802,7 @@ class Pig {
         }
       }
       World.pop(this.x, this.y - s * 1.05, '催眠呼噜 +22', '#4468b8');
-      log(`<b>${this.login}</b>[摸鱼王] 发动 <b>催眠打呼</b> 回血并放倒 ${hitN} 头猪`, 'mystery');
+      log(`<b>${esc(this.login)}</b>[摸鱼王] 发动 <b>催眠打呼</b> 回血并放倒 ${hitN} 头猪`, 'mystery');
     } else if (tid === 'hyper') {
       this.act = { kind: 'roll', dur: 1.1 }; this.actT = 0;
       this.zoomT = Math.max(this.zoomT, 3.5);
@@ -1819,12 +1818,12 @@ class Pig {
         }
       }
       World.pop(this.x, this.y - s * 1.05, '旋风乱撞!', '#b57100');
-      log(`<b>${this.login}</b>[多动症] 发动 <b>旋风乱撞</b> 扫飞四周！`, 'ult');
+      log(`<b>${esc(this.login)}</b>[多动症] 发动 <b>旋风乱撞</b> 扫飞四周！`, 'ult');
     } else if (tid === 'lucky') {
       World.spawnShot(this, near, 'ball', BR.active ? 32 : 22, true);
       if (Math.random() < 0.42) this.applyBuff('shield', 12);
       World.pop(this.x, this.y - s * 1.05, '幸运灌篮!', '#1d824b');
-      log(`<b>${this.login}</b>[欧皇猪] 甩出一记 <b>幸运弹射球</b> 砸向 <b>${near.login}</b>！`, 'ult');
+      log(`<b>${esc(this.login)}</b>[欧皇猪] 甩出一记 <b>幸运弹射球</b> 砸向 <b>${esc(near.login)}</b>！`, 'ult');
     } else {
       World.rings.push({ x: this.x, y: this.y - s * 0.4, t: 0, r: 195 * UNIT, color: '#c48eff' });
       World.burst(this.x, this.y - s * 0.4, 18, '#d4a6ff', { speed: 1.4, up: 140 });
@@ -1835,7 +1834,7 @@ class Pig {
         }
       }
       World.pop(this.x, this.y - s * 1.05, '星光尬舞波!', '#7b42c9');
-      log(`<b>${this.login}</b>[戏精] 发动 <b>星光尬舞波</b> 闪晕全场！`, 'mystery');
+      log(`<b>${esc(this.login)}</b>[戏精] 发动 <b>星光尬舞波</b> 闪晕全场！`, 'mystery');
     }
     return true;
   }
@@ -1920,7 +1919,7 @@ class Pig {
       World.burst(f.x, f.y - 10, 10, '#ff85a9', { speed: 1.1, up: 120 });
       World.rings.push({ x: this.x, y: this.y - this.size() * 0.35, t: 0, r: this.size() * 1.15, color: '#ffcb3d' });
       World.pop(f.x, f.y - f.s * 0.9, '黄金满能!', '#d98200');
-      log(`<b>${this.login}</b> 抢到了<b>黄金果</b>，瞬间满能回血！`, 'food');
+      log(`<b>${esc(this.login)}</b> 抢到了<b>黄金果</b>，瞬间满能回血！`, 'food');
       toast(`${this.login} 抢到黄金果！`);
       return;
     }
@@ -1935,40 +1934,40 @@ class Pig {
       if (roll === 0) {
         this.applyBuff('giant', 12);
         World.pop(this.x, this.y - s * 1.0, '巨无霸!', '#d9534f');
-        log(`<b>${this.login}</b> 开出盲盒【巨无霸】，体型暴涨！`, 'mystery');
+        log(`<b>${esc(this.login)}</b> 开出盲盒【巨无霸】，体型暴涨！`, 'mystery');
         toast(`${this.login} 变成巨无霸了！`);
       } else if (roll === 1) {
         this.applyBuff('tiny', 12);
         World.pop(this.x, this.y - s * 1.0, '迷你加速!', '#388ad4');
-        log(`<b>${this.login}</b> 开出盲盒【迷你化】，溜得飞快！`, 'mystery');
+        log(`<b>${esc(this.login)}</b> 开出盲盒【迷你化】，溜得飞快！`, 'mystery');
         toast(`${this.login} 缩成迷你加速猪！`);
       } else if (roll === 2) {
         this.applyBuff('turbo', 9);
         this.zoomT = 4.5;
         World.pop(this.x, this.y - s * 1.0, '暴走模式!', '#e59417');
-        log(`<b>${this.login}</b> 开出盲盒【暴走饮料】，全场狂飙！`, 'mystery');
+        log(`<b>${esc(this.login)}</b> 开出盲盒【暴走饮料】，全场狂飙！`, 'mystery');
         toast(`${this.login} 进入暴走模式！`);
       } else if (roll === 3) {
         this.applyBuff('shield', 18);
         World.pop(this.x, this.y - s * 1.0, '幸运护盾!', '#2a85d6');
-        log(`<b>${this.login}</b> 开出盲盒【幸运护盾】，能硬扛一次重击！`, 'mystery');
+        log(`<b>${esc(this.login)}</b> 开出盲盒【幸运护盾】，能硬扛一次重击！`, 'mystery');
         toast(`${this.login} 获得幸运护盾`);
       } else if (roll === 4) {
-        this.food = SKILL_CAP;
+        this.food = this.skillCap();
         this.charged = true;
         World.pop(this.x, this.y - s * 1.0, '瞬间满能!', '#e59417');
-        log(`<b>${this.login}</b> 开出盲盒【超级充能】，直接蓄满！`, 'mystery');
+        log(`<b>${esc(this.login)}</b> 开出盲盒【超级充能】，直接蓄满！`, 'mystery');
         toast(`${this.login} 盲盒瞬间蓄满！`);
       } else if (roll === 5) {
         for (let i = 0; i < 4; i++) World.spawnFood({ near: { x: this.x, y: this.y } });
         World.pop(this.x, this.y - s * 1.0, '零食爆仓!', '#469b42');
-        log(`<b>${this.login}</b> 开出盲盒【零食大礼包】，四周掉了一地吃的！`, 'mystery');
+        log(`<b>${esc(this.login)}</b> 开出盲盒【零食大礼包】，四周掉了一地吃的！`, 'mystery');
         toast('盲盒爆出一堆零食！');
       } else if (roll === 6) {
         this.dizzy = 2.2;
         this.act = { kind: 'roll', dur: 1.2 }; this.actT = 0;
         World.pop(this.x, this.y - s * 1.0, '晕头转向!', '#9b5de5');
-        log(`<b>${this.login}</b> 开出整蛊盲盒，原地转晕了！`, 'mystery');
+        log(`<b>${esc(this.login)}</b> 开出整蛊盲盒，原地转晕了！`, 'mystery');
         toast(`${this.login} 踩到整蛊盲盒！`);
       } else {
         this.state = 'dance'; this.soloDanceT = 4.2;
@@ -1980,7 +1979,7 @@ class Pig {
           }
         }
         World.pop(this.x, this.y - s * 1.0, '传染蹦迪!', '#eb547d');
-        log(`<b>${this.login}</b> 开出盲盒【蹦迪磁带】，带飞附近 ${joined} 头猪一起摇！`, 'mystery');
+        log(`<b>${esc(this.login)}</b> 开出盲盒【蹦迪磁带】，带飞附近 ${joined} 头猪一起摇！`, 'mystery');
         toast('盲盒触发传染蹦迪！');
       }
       return;
@@ -2002,7 +2001,7 @@ class Pig {
       Sfx.charge(this.x);
       World.burst(f.x, f.y - 10, 14, '#ffe066', { speed: 1.35, up: 140 });
       World.rings.push({ x: this.x, y: this.y - this.size() * 0.35, t: 0, r: this.size() * 0.9, color: '#ffd45e' });
-      log(`<b>${this.login}</b> 吃满了，攒足一口气`, 'food');
+      log(`<b>${esc(this.login)}</b> 吃满了，攒足一口气`, 'food');
       toast(`${this.login} 蓄力完成`);
     }
   }
@@ -2159,7 +2158,7 @@ class Pig {
       const per = 6;
       const row = this.index < per ? 0 : 1;
       const col = this.index % per;
-      const gap = Math.min(84, (Scene.trough.x - 170) / per);
+      const gap = clamp((Scene.trough.x - 140) / per, 26, 84);
       this.tx = Scene.trough.x - 74 - col * gap - (row ? gap * 0.42 : 0);
       this.ty = Scene.trough.y + 8 + row * 54;
       const dx = this.tx - this.x, dy = this.ty - this.y;
@@ -2414,7 +2413,7 @@ class Pig {
     const h = Math.max(4.5, s * 0.05);
     const x = this.x - w / 2 + shake;
     // 头顶有皇冠的话再往上让一点，倒地时血条跟着落地
-    const off = this.knock > 0 ? s * 0.78 : s * (this.king ? 0.96 : 0.90);
+    const off = this.knock > 0 ? s * 0.78 : s * (this.king ? 1.12 : 0.92);
     const y = this.y - this.lift - off - h;
     const a = clamp(this.hpShow / 0.5, 0, 1);
 
@@ -2483,18 +2482,19 @@ class Pig {
     }
   }
 
-  /* 技能条：挂在名字下面，细一条，攒满变金色并轻轻发亮 */
+  /* 技能条：挂在名牌下面，细一条，攒满变金色并轻轻发亮 */
   drawSkillBar(g, s) {
-    const w = Math.max(20, s * 0.48);
-    const h = Math.max(3.5, s * 0.038);
+    const w = Math.max(24, s * 0.48);
+    const h = Math.max(3.5, s * 0.036);
     const x = this.x - w / 2;
-    const y = this.y + s * 0.06 + 3 + Math.max(9, s * 0.075) + 3;
+    const fs = clamp(s * 0.075, 9.5, 12.5);
+    const pillH = fs + 6;
+    const y = this.y + s * 0.05 + 3 + pillH + 3;
     const k = this.charged ? 1 : clamp(this.food / this.skillCap(), 0, 1);
 
     g.save();
     g.globalAlpha = 0.92;
-    // 深一点的底槽，不然浅色草地上看不出进度
-    g.fillStyle = 'rgba(92,64,72,.22)';
+    g.fillStyle = 'rgba(54,36,42,.28)';
     roundRect(g, x, y, w, h, h / 2);
     g.fill();
 
@@ -2601,17 +2601,33 @@ class Pig {
   }
 
   drawName(g, s) {
-    const y = this.y + s * 0.06;
-    const fs = Math.max(9, s * 0.075);
+    const y = this.y + s * 0.05 + 3;
+    const fs = clamp(s * 0.075, 9.5, 12.5);
+    const atmoId = (ATMOS[World.atmoIdx] || ATMOS[0]).id;
+    const dark = atmoId === 'night' || atmoId === 'twilight';
     g.save();
     g.font = `700 ${fs}px "PingFang SC","Microsoft YaHei",system-ui,sans-serif`;
+    const name = fitText(g, this.login, Math.max(64, s * 1.15));
+    const tw = g.measureText(name).width;
+    const pw = tw + 12;
+    const ph = fs + 6;
+    const px = this.x - pw / 2;
+
+    g.fillStyle = this.king
+      ? (dark ? 'rgba(92,28,50,.82)' : 'rgba(255,244,248,.90)')
+      : (dark ? 'rgba(24,20,42,.74)' : 'rgba(255,253,248,.82)');
+    g.strokeStyle = this.king
+      ? 'rgba(235,84,125,.42)'
+      : (dark ? 'rgba(255,232,244,.18)' : 'rgba(116,84,64,.16)');
+    g.lineWidth = 1;
+    roundRect(g, px, y, pw, ph, ph / 2);
+    g.fill();
+    g.stroke();
+
     g.textAlign = 'center';
-    g.textBaseline = 'top';
-    g.lineWidth = Math.max(2, fs * 0.34);
-    g.strokeStyle = 'rgba(255,255,255,.9)';
-    g.strokeText(this.login, this.x, y + 3);
-    g.fillStyle = this.king ? '#c92a5e' : 'rgba(58,43,48,.72)';
-    g.fillText(this.login, this.x, y + 3);
+    g.textBaseline = 'middle';
+    g.fillStyle = this.king ? (dark ? '#ff9cba' : '#cc3660') : (dark ? '#f7eef3' : '#3c2720');
+    g.fillText(name, this.x, y + ph / 2 + 0.5);
     g.restore();
   }
 }
@@ -2693,12 +2709,28 @@ const World = {
   crownStealT: 0,
   origKing: null,
   stealKing: null,
+  timers: new Set(),
+
+  after(fn, ms) {
+    const id = setTimeout(() => {
+      this.timers.delete(id);
+      fn();
+    }, ms);
+    this.timers.add(id);
+    return id;
+  },
+
+  clearTimers() {
+    for (const id of this.timers) clearTimeout(id);
+    this.timers.clear();
+  },
 
   setAtmo(idx, silent) {
     const prev = ATMOS[this.atmoIdx];
     this.atmoIdx = ((idx % ATMOS.length) + ATMOS.length) % ATMOS.length;
     this.atmoT = rand(28, 48) * CHAOS_CFG[this.chaos].eventMul;
     const a = ATMOS[this.atmoIdx];
+    if (document.body && document.body.dataset) document.body.dataset.atmo = a.id;
 
     // 真正重绘天空 / 远山 / 草地背景！
     Scene.build();
@@ -2748,11 +2780,12 @@ const World = {
     newKing.king = true;
     this.stealKing = newKing;
     this.crownStealT = dur;
-    log(`<b>${newKing.login}</b> 抢走了皇冠，暂任 <b>代理猪王</b>！`, 'duel');
+    log(`<b>${esc(newKing.login)}</b> 抢走了皇冠，暂任 <b>代理猪王</b>！`, 'duel');
     toast(`${newKing.login} 篡位成功！`);
   },
 
   reset(list) {
+    this.clearTimers();
     Arena.abort();
     this.pigs = [];
     this.particles.length = 0;
@@ -3025,7 +3058,7 @@ const World = {
         this.stealKing = null;
         if (this.origKing && this.pigs.includes(this.origKing)) {
           this.origKing.king = true;
-          log(`代理期满，皇冠回到了 <b>${this.origKing.login}</b> 头上`, 'event');
+          log(`代理期满，皇冠回到了 <b>${esc(this.origKing.login)}</b> 头上`, 'event');
         }
       }
     }
@@ -3040,7 +3073,7 @@ const World = {
       }
     }
 
-    // 大逃杀模式下由毒圈和空投主导节奏，不跑日常集体午睡/巡游事件
+    // 大逃杀模式下由随机空投与主动追击主导节奏，不跑日常集体午睡/巡游事件
     if (this.mode === 'calm' && !BR.active) {
       this.eventT -= dt;
       if (this.eventT <= 0) {
@@ -3049,7 +3082,11 @@ const World = {
         if (this.pigs.length > 1) {
           triggerRandomEvent();
           if (Math.random() < cfg.chainChance) {
-            setTimeout(() => { if (!Arena.active && Ult.phase === 'idle') triggerRandomEvent(); }, rand(2200, 3800));
+            this.after(() => {
+              if (!Arena.active && Ult.phase === 'idle' && !BR.active && this.mode === 'calm') {
+                triggerRandomEvent();
+              }
+            }, rand(2200, 3800));
           }
         }
       }
@@ -3253,7 +3290,7 @@ const World = {
 };
 
 
-/* ------------------------------ 大逃杀模式（无复活 · 毒圈缩圈） ------------------------------ */
+/* ------------------------------ 大逃杀模式（全图混战 · 淘汰不复活） ------------------------------ */
 const BR = {
   active: false,
   over: false,
@@ -3261,30 +3298,17 @@ const BR = {
   total: 0,
   eliminated: [],
   winner: null,
-  cx: 0, cy: 0, r: 0,
-  startR: 0, targetR: 0,
-  targetCx: 0, targetCy: 0,
-  phase: 1,
-  phaseT: 0,
   airdropT: 9,
-  stormTick: 0,
   fireworkT: 0,
 
-  inSafe(x, y) {
-    const rx = Math.max(24, this.r);
-    const ry = Math.max(16, this.r * 0.56);
-    const dx = (x - this.cx) / rx;
-    const dy = (y - this.cy) / ry;
-    return dx * dx + dy * dy <= 1;
-  },
-
   start() {
+    World.clearTimers();
     Arena.abort();
     Ult.phase = 'idle'; Ult.balls = []; Ult.queue = [];
     el.brModal.hidden = true;
     el.killFeed.innerHTML = '';
 
-    // 至少凑够 5 头猪开大逃杀，不够就自动滚一窝随机猪
+    // 至少凑够 4 头猪开大逃杀，不够就自动滚一窝随机猪
     let list = currentSource();
     if (!list || list.length < 4) {
       const crew = makeRandomCrew();
@@ -3301,10 +3325,7 @@ const BR = {
     this.t = 0;
     this.eliminated = [];
     this.winner = null;
-    this.phase = 1;
-    this.phaseT = 11;
     this.airdropT = 8;
-    this.stormTick = 0;
     this.fireworkT = 0;
 
     World.reset(list);
@@ -3342,6 +3363,7 @@ const BR = {
 
   stop(restoreRanch = true) {
     if (!this.active && !this.over) return;
+    World.clearTimers();
     this.active = false;
     this.over = false;
     el.btnBR.classList.remove('active');
@@ -3390,7 +3412,7 @@ const BR = {
 
     const kObj = killer && killer !== pig && typeof killer === 'object' ? killer : null;
     if (kObj) { kObj.kills += 1; kObj.wins += 1; }
-    const kName = kObj ? kObj.login : (typeof killer === 'string' ? killer : '毒圈');
+    const kName = kObj ? kObj.login : (typeof killer === 'string' ? killer : '混战');
 
     // 淘汰特效 + 掉落战利品（果子或盲盒）
     const s = pig.size();
@@ -3409,8 +3431,8 @@ const BR = {
     }
 
     const left = World.pigs.length;
-    this.pushKillFeed(`<b>${kName}</b> 淘汰了 <em>${pig.login}</em> · 剩 ${left}`);
-    log(`<b>${kName}</b> 淘汰了 <b>${pig.login}</b>（第 ${pig.elimRank} 名），剩余 <b>${left}</b> 头猪`, 'duel');
+    this.pushKillFeed(`<b>${esc(kName)}</b> 淘汰了 <em>${esc(pig.login)}</em> · 剩 ${left}`);
+    log(`<b>${esc(kName)}</b> 淘汰了 <b>${esc(pig.login)}</b>（第 ${pig.elimRank} 名），剩余 <b>${left}</b> 头猪`, 'duel');
     renderRoster(true);
 
     if (left <= 1 && !this.over) {
@@ -3421,6 +3443,13 @@ const BR = {
   finish(winner) {
     this.over = true;
     this.winner = winner;
+    Ult.queue = [];
+    Ult.balls = [];
+    if (Ult.phase === 'cutin') {
+      Ult.phase = 'idle';
+      Ult.king = null;
+      Ult.target = null;
+    }
     if (winner) {
       winner.king = true;
       winner.elimRank = 1;
@@ -3432,10 +3461,10 @@ const BR = {
     }
     Sfx.brVictory();
     toast(`大吉大利！${winner ? winner.login : '无人'} 最终吃鸡！`);
-    log(`<b>吃鸡冠军诞生！</b> <b>${winner ? winner.login : '-'}</b>[${winner ? winner.trait.name : ''}] 笑到最后（${winner ? winner.kills : 0} 淘汰）！`, 'ult');
+    log(`<b>吃鸡冠军诞生！</b> <b>${winner ? esc(winner.login) : '-'}</b>[${winner ? esc(winner.trait.name) : ''}] 笑到最后（${winner ? winner.kills : 0} 淘汰）！`, 'ult');
     renderRoster(true);
 
-    setTimeout(() => {
+    World.after(() => {
       if (this.active && this.over) this.openVictoryModal();
     }, 1100);
   },
@@ -3462,8 +3491,8 @@ const BR = {
     const medals = ['冠军', '亚军', '季军'];
     el.brPodium.innerHTML = top3.map((p, i) =>
       `<div class="br-pod-row"><span class="br-pod-rank">${medals[i]}</span>` +
-      `<span class="br-pod-name">${p.login}</span>` +
-      `<span class="ri-trait" style="background:${p.trait.bg};color:${p.trait.fg}">${p.trait.name}</span>` +
+      `<span class="br-pod-name">${esc(p.login)}</span>` +
+      `<span class="ri-trait" style="background:${p.trait.bg};color:${p.trait.fg}">${esc(p.trait.name)}</span>` +
       `<span class="br-pod-meta">${p.kills} 淘汰</span></div>`
     ).join('');
     el.brModal.hidden = false;
@@ -3496,8 +3525,6 @@ const BR = {
       }
     }
   },
-
-  drawZone() {},
 };
 
 /* 绘制普通猪技能投射物 */
@@ -3552,8 +3579,8 @@ const Ult = {
   },
 
   fire() {
-    if (this.phase !== 'idle' || World.mode !== 'calm' || Arena.active) return false;
-    const list = World.pigs.filter((p) => !p.duel && !p.fight && p.knock <= 0 && p.state !== 'nap');
+    if (this.phase !== 'idle' || World.mode !== 'calm' || Arena.active || (BR.active && BR.over)) return false;
+    const list = World.pigs.filter((p) => !p.dead && !p.duel && !p.fight && p.knock <= 0 && p.state !== 'nap');
     if (list.length < (BR.active ? 2 : 3)) return false;
 
     // 全员皆可放大招！优先选满能猪，否则完全随机挑一名幸运普通猪或猪王登场
@@ -3594,11 +3621,12 @@ const Ult = {
     caster.label = 4;
     target.label = 4;
     Sfx.ultCutin(variant);
-    log(`<b>${caster.login}</b> ${isSub ? '抢镜' : '蓄势'}发动 <b>必杀 · ${variantName}</b>！`, 'ult');
+    log(`<b>${esc(caster.login)}</b> ${isSub ? '抢镜' : '蓄势'}发动 <b>必杀 · ${variantName}</b>！`, 'ult');
     return true;
   },
 
   spawnBall(fromX, fromY, tg, scaleMul = 1, canBounce = true) {
+    if (!tg || tg.dead) return;
     const x1 = tg.x, y1 = tg.y - tg.size() * 0.52;
     const d = Math.hypot(x1 - fromX, y1 - fromY);
     const maxArc = Math.max(60, (fromY + y1) / 2 - H * 0.10);
@@ -3612,8 +3640,20 @@ const Ult = {
     });
   },
   launch() {
-    const k = this.king, tg = this.target;
-    if (!k || !tg) return;
+    const k = this.king;
+    if (!k || k.dead || (BR.active && BR.over)) {
+      this.launched = true;
+      this.queue = [];
+      return;
+    }
+    const pool = World.pigs.filter((p) => p !== k && !p.dead && !p.fight);
+    const tg = (this.target && !this.target.dead && !this.target.fight) ? this.target : pick(pool);
+    if (!tg) {
+      this.launched = true;
+      this.queue = [];
+      return;
+    }
+    this.target = tg;
     const s = k.size();
     const x0 = k.x + k.facing * s * 0.06, y0 = k.y - s * 0.92;
     this.launched = true;
@@ -3621,10 +3661,10 @@ const Ult = {
     World.burst(x0, y0, 10, '#ffd45e', { speed: 1.1, up: 130 });
 
     if (this.variant === 'volley') {
-      const pool = World.pigs.filter((p) => p !== k && !p.fight && p.knock <= 0);
+      const vPool = pool.filter((p) => p.knock <= 0);
       const targets = [tg];
       for (let i = 0; i < 2; i++) {
-        const rest = pool.filter((p) => !targets.includes(p));
+        const rest = vPool.filter((p) => !targets.includes(p));
         if (rest.length) targets.push(pick(rest));
       }
       targets.forEach((tPig, idx) => {
@@ -3639,20 +3679,26 @@ const Ult = {
   },
 
   hitBall(b) {
+    if (BR.active && BR.over) return;
     const tg = b.tg;
-    if (!tg) return;
-    const s = tg.size(), hx = b.x1, hy = b.y1;
+    const s = tg ? tg.size() : 60 * UNIT;
+    const hx = b.x1, hy = b.y1;
+    if (!tg || tg.dead) {
+      World.booms.push({ x: hx, y: hy, t: 0, life: 0.35, s: s * 0.95 });
+      World.burst(hx, hy, 8, '#ffd45e', { speed: 1.0, up: 90 });
+      return;
+    }
 
     const bounceProb = tg.trait.id === 'lucky' ? 0.42 : 0.22;
     if (b.canBounce && Math.random() < bounceProb) {
-      const victims = World.pigs.filter((p) => p !== tg && p !== this.king && !p.fight && p.knock <= 0);
+      const victims = World.pigs.filter((p) => p !== tg && p !== this.king && !p.dead && !p.fight && p.knock <= 0);
       if (victims.length) {
         const nextTg = pick(victims);
         Sfx.ricochet(hx);
         World.pop(hx, hy - s * 0.55, '弹飞了!', '#1d824b');
         World.rings.push({ x: hx, y: hy, t: 0, r: s * 0.8, color: '#80e5a3' });
         this.spawnBall(hx, hy, nextTg, 0.95, false);
-        log(`<b>${tg.login}</b> 把篮球神级顶偏，弹向了 <b>${nextTg.login}</b>！`, 'ult');
+        log(`<b>${esc(tg.login)}</b> 把篮球神级顶偏，弹向了 <b>${esc(nextTg.login)}</b>！`, 'ult');
         toast(`${tg.login} 神级弹射！`);
         return;
       }
@@ -3661,7 +3707,7 @@ const Ult = {
     if (tg.buffKind === 'shield' && tg.buffT > 0) {
       tg.damage(55, this.king);
       World.booms.push({ x: hx, y: hy, t: 0, life: 0.35, s: s * 1.1 });
-      log(`<b>${tg.login}</b> 的幸运护盾硬扛下了篮球！`, 'ult');
+      log(`<b>${esc(tg.login)}</b> 的幸运护盾硬扛下了篮球！`, 'ult');
       return;
     }
 
@@ -3679,10 +3725,11 @@ const Ult = {
     World.burst(hx, hy, 8, '#ff7b9c', { speed: 1.0, up: 100 });
     World.pop(tg.x, tg.y - s * 1.02, b.meteor ? '陨石 K.O.!' : 'K.O.', '#ff2f60');
 
+    const casterName = this.king ? esc(this.king.login) : '神秘力量';
     if (b.meteor) {
       let splash = 0;
-      for (const p of World.pigs) {
-        if (p === tg || p === this.king || p.fight) continue;
+      for (const p of [...World.pigs]) {
+        if (p === tg || p === this.king || p.dead || p.fight) continue;
         const dx = p.x - hx, dy = p.y - hy, dd = Math.hypot(dx, dy);
         if (dd < s * 2.2 && dd > 1) {
           p.x = clamp(p.x + (dx / dd) * 90, 36, W - 36);
@@ -3690,10 +3737,10 @@ const Ult = {
           p.dizzy = Math.max(p.dizzy, 1.5); p.damage(18, this.king); splash++;
         }
       }
-      log(`<b>${this.king.login}</b> 陨石球砸翻 <b>${tg.login}</b>${splash ? `，波及 ${splash} 头围观猪` : ''}`, 'ult');
+      log(`<b>${casterName}</b> 陨石球砸翻 <b>${esc(tg.login)}</b>${splash ? `，波及 ${splash} 头围观猪` : ''}`, 'ult');
       toast(`${tg.login} 被陨石球砸翻！`);
     } else {
-      log(`<b>${this.king.login}</b> 一球把 <b>${tg.login}</b> 砸趴下了`, 'ult');
+      log(`<b>${casterName}</b> 一球把 <b>${esc(tg.login)}</b> 砸趴下了`, 'ult');
       toast(`${tg.login} 被砸倒了`);
     }
   },
@@ -3707,12 +3754,25 @@ const Ult = {
     }
     this.t += dt;
     if (!this.launched && this.t >= this.SLAM) this.launch();
-    for (let i = this.queue.length - 1; i >= 0; i--) {
-      const q = this.queue[i];
-      if (this.t >= q.at) { this.spawnBall(q.x0, q.y0, q.tg, q.scaleMul, false); this.queue.splice(i, 1); }
+    if (BR.active && BR.over) {
+      this.queue = [];
+    } else {
+      for (let i = this.queue.length - 1; i >= 0; i--) {
+        const q = this.queue[i];
+        if (this.t >= q.at) {
+          this.queue.splice(i, 1);
+          const tg = q.tg && !q.tg.dead ? q.tg
+            : pick(World.pigs.filter((p) => p !== this.king && !p.dead && !p.fight));
+          if (tg) this.spawnBall(q.x0, q.y0, tg, q.scaleMul, false);
+        }
+      }
     }
     for (let i = this.balls.length - 1; i >= 0; i--) {
       const b = this.balls[i];
+      if (b.tg && !b.tg.dead) {
+        b.x1 = b.tg.x;
+        b.y1 = b.tg.y - b.tg.size() * 0.52;
+      }
       b.p += dt / b.dur; b.rot += dt * (b.meteor ? 6.5 : 9.5);
       if (b.p >= 1) { this.balls.splice(i, 1); this.hitBall(b); }
     }
@@ -3996,7 +4056,7 @@ function startDuel(a, b) {
     x: mid.x, y: mid.y, t: 0, life: 0.2,
     r: (a.size() + b.size()) * 0.14,
   });
-  log(`<b>${a.login}</b> 和 <b>${b.login}</b> 撞到一块了`);
+  log(`<b>${esc(a.login)}</b> 和 <b>${esc(b.login)}</b> 撞到一块了`);
   toast('两头猪顶上了');
 }
 
@@ -4064,11 +4124,11 @@ function resolveDuel(a, b) {
   const upset = win.commits < lose.commits * 0.65;
   Sfx.duelWin(mid.x, upset);
   if (chargedWin) {
-    log(`<b>${win.login}</b> 攒的那口气没白吃，一头把 <b>${lose.login}</b> 顶翻`, 'duel');
+    log(`<b>${esc(win.login)}</b> 攒的那口气没白吃，一头把 <b>${esc(lose.login)}</b> 顶翻`, 'duel');
   } else if (upset) {
-    log(`爆冷！<b>${win.login}</b>[${win.trait.name}] 以弱胜强顶翻了 <b>${lose.login}</b>！`, 'duel');
+    log(`爆冷！<b>${esc(win.login)}</b>[${esc(win.trait.name)}] 以弱胜强顶翻了 <b>${esc(lose.login)}</b>！`, 'duel');
   } else {
-    log(`<b>${win.login}</b> 把 <b>${lose.login}</b> 顶翻了`, 'duel');
+    log(`<b>${esc(win.login)}</b> 把 <b>${esc(lose.login)}</b> 顶翻了`, 'duel');
   }
 }
 
@@ -4165,7 +4225,7 @@ const Arena = {
     this.phaseT = 1.15;
     this.landed = false;
     Sfx.arenaGong();
-    log(`<b>${a.login}</b> 对上 <b>${b.login}</b>，一局定胜负`, 'duel');
+    log(`<b>${esc(a.login)}</b> 对上 <b>${esc(b.login)}</b>，一局定胜负`, 'duel');
     return true;
   },
 
@@ -4435,7 +4495,7 @@ const Arena = {
       if (p === winner || p === loser) continue;
       if (Math.hypot(p.x - this.cx, p.y - this.cy) < this.r * 2.4) p.happy = 1.4;
     }
-    log(`<b>${winner.login}</b> 在擂台上放倒了 <b>${loser.login}</b>，${Math.max(1, this.round)} 回合结束`);
+    log(`<b>${esc(winner.login)}</b> 在擂台上放倒了 <b>${esc(loser.login)}</b>，${Math.max(1, this.round)} 回合结束`);
     toast(`${winner.login} 赢下擂台`);
   },
 
@@ -4545,101 +4605,181 @@ const Arena = {
     g.restore();
   },
 
-  /* HUD：中间的 VS、回合数，开场 / 结束的横幅 */
+  /* HUD：固定在擂台上方的对称格斗血条 + 中央 VS / 回合 / 倒计时 */
   drawHud(g) {
     if (!this.active) return;
     const a = this.a, b = this.b;
     if (!a || !b) return;
     const s = (a.size() + b.size()) / 2;
     const x = this.cx;
-    // VS 落在两条血条中间的空当里，别抬到观众那一排去
-    const bh = Math.max(7, s * 0.074);
-    const y = this.cy - s * 1.04 - bh / 2;
 
     g.save();
     g.textAlign = 'center';
     g.textBaseline = 'middle';
 
-    // 上台那会儿两边还没挂血条，VS 单独飘着没着落，等开打再出
     if (this.phase === 'intro') {
       this.drawBanner(g, s);
       g.restore();
       return;
     }
 
-    // 血条压在所有猪之上：后排观众站得再高也不会挡住
-    a.drawFightBar(g, a.size());
-    b.drawFightBar(g, b.size());
+    const vr = clamp(s * 0.125, 13, 20);
+    const hudSafe = getHudTopSafe();
+    const topLim = Math.max(hudSafe + vr + 14, this.cy - s * 1.18);
+    const y = clamp(topLim, hudSafe + vr + 12, Math.max(hudSafe + vr + 12, this.cy - this.r * 0.36));
+
+    const barW = clamp(this.r * 0.78, 72, Math.min(188, W * 0.32));
+    const barH = clamp(s * 0.085, 8, 13);
+    const gap = vr + 10;
+
+    const drawSideBar = (pig, side) => {
+      const f = pig.fight;
+      const k = clamp(f.hp / ARENA_HP, 0, 1);
+      const bx = side < 0 ? x - gap - barW : x + gap;
+      const by = y - barH / 2;
+
+      g.save();
+      g.font = '800 11.5px "PingFang SC","Microsoft YaHei",system-ui,sans-serif';
+      const hpTxt = String(Math.ceil(f.hp));
+      const hpW = g.measureText(hpTxt).width;
+      const nm = fitText(g, pig.login, barW - hpW - 10);
+
+      g.lineWidth = 3;
+      g.strokeStyle = 'rgba(255,253,248,.92)';
+      g.fillStyle = '#3c2720';
+      g.textBaseline = 'bottom';
+      if (side < 0) {
+        g.textAlign = 'left';
+        g.strokeText(nm, bx + 2, by - 3);
+        g.fillText(nm, bx + 2, by - 3);
+        g.textAlign = 'right';
+        g.fillStyle = f.color;
+        g.strokeText(hpTxt, bx + barW - 2, by - 3);
+        g.fillText(hpTxt, bx + barW - 2, by - 3);
+      } else {
+        g.textAlign = 'right';
+        g.strokeText(nm, bx + barW - 2, by - 3);
+        g.fillText(nm, bx + barW - 2, by - 3);
+        g.textAlign = 'left';
+        g.fillStyle = f.color;
+        g.strokeText(hpTxt, bx + 2, by - 3);
+        g.fillText(hpTxt, bx + 2, by - 3);
+      }
+
+      g.shadowColor = 'rgba(58,36,44,.22)';
+      g.shadowBlur = 6;
+      g.fillStyle = 'rgba(255,253,248,.82)';
+      roundRect(g, bx, by, barW, barH, barH / 2);
+      g.fill();
+      g.shadowBlur = 0;
+      g.strokeStyle = 'rgba(255,255,255,.95)';
+      g.lineWidth = 1.4;
+      roundRect(g, bx, by, barW, barH, barH / 2);
+      g.stroke();
+
+      if (k > 0) {
+        const fw = Math.max(barH, barW * k);
+        const fx = side < 0 ? bx + barW - fw : bx;
+        g.fillStyle = f.color;
+        roundRect(g, fx, by, fw, barH, barH / 2);
+        g.fill();
+        g.save();
+        g.globalAlpha = 0.30;
+        g.fillStyle = '#ffffff';
+        roundRect(g, fx + 2, by + 1.5, Math.max(1, fw - 4), barH * 0.38, barH * 0.19);
+        g.fill();
+        g.restore();
+      }
+      if (f.state === 'charge') {
+        g.globalAlpha = 0.32 + 0.32 * Math.sin(clock * 18);
+        g.fillStyle = '#fff6c8';
+        roundRect(g, bx, by, barW, barH, barH / 2);
+        g.fill();
+      }
+      g.restore();
+    };
+
+    drawSideBar(a, -1);
+    drawSideBar(b, 1);
 
     // VS 圆钮：两边各半圈自己的颜色
-    const vr = Math.max(9, s * 0.13);
     g.beginPath();
     g.arc(x, y, vr, Math.PI / 2, Math.PI * 1.5);
-    g.fillStyle = 'rgba(239,77,132,.92)';
+    g.fillStyle = 'rgba(239,77,132,.95)';
     g.fill();
     g.beginPath();
     g.arc(x, y, vr, -Math.PI / 2, Math.PI / 2);
-    g.fillStyle = 'rgba(63,151,224,.92)';
+    g.fillStyle = 'rgba(63,151,224,.95)';
     g.fill();
-    g.strokeStyle = 'rgba(255,255,255,.9)';
-    g.lineWidth = Math.max(1, vr * 0.12);
+    g.strokeStyle = 'rgba(255,255,255,.95)';
+    g.lineWidth = 1.6;
     g.beginPath();
     g.arc(x, y, vr, 0, TAU);
     g.stroke();
 
     g.fillStyle = '#fff';
-    g.font = `800 ${Math.max(8, vr * 0.82)}px "PingFang SC","Microsoft YaHei",system-ui,sans-serif`;
-    g.fillText('VS', x, y + vr * 0.04);
+    g.font = `900 ${Math.max(9, vr * 0.78)}px "PingFang SC","Microsoft YaHei",system-ui,sans-serif`;
+    g.fillText('VS', x, y + 0.5);
 
-    // 回合数挂在 VS 上面，小字，不抢戏
-    if (this.phase === 'fight' && this.round > 0 && s > 70) {
-      g.font = `700 ${Math.max(9, s * 0.085)}px "PingFang SC","Microsoft YaHei",system-ui,sans-serif`;
-      g.lineWidth = Math.max(2, s * 0.02);
-      g.strokeStyle = 'rgba(255,255,255,.82)';
-      g.strokeText(`第 ${this.round} 回合`, x, y - vr - s * 0.09);
-      g.fillStyle = 'rgba(70,48,56,.78)';
-      g.fillText(`第 ${this.round} 回合`, x, y - vr - s * 0.09);
+    // 回合数 + 倒计时胶囊
+    if (this.phase === 'fight') {
+      const rem = Math.max(0, Math.ceil(ARENA_TIME - this.t));
+      const info = this.round > 0 ? `第 ${this.round} 回合 · ${rem}s` : `${rem}s`;
+      g.font = '700 10.5px "PingFang SC","Microsoft YaHei",system-ui,sans-serif';
+      const iw = g.measureText(info).width + 16;
+      const iy = y - vr - 15;
+      g.fillStyle = 'rgba(60,39,32,.78)';
+      roundRect(g, x - iw / 2, iy - 9, iw, 18, 9);
+      g.fill();
+      g.fillStyle = '#fffdf7';
+      g.fillText(info, x, iy + 0.5);
     }
 
     if (this.phase === 'over') this.drawBanner(g, s);
     g.restore();
   },
 
-  /* 开场 / 结算的横幅，压在擂台前沿（上面是观众和血条，塞不进去） */
+  /* 开场 / 结算的横幅，压在擂台前沿并避让底部工具栏 */
   drawBanner(g, s) {
     const a = this.a, b = this.b;
     if (!a || !b) return;
     const x = this.cx;
     const intro = this.phase === 'intro';
-    const title = intro ? '擂台开打' : `${this.winner.login} 赢了`;
-    const sub = intro ? `${a.login}  VS  ${b.login}` : `${this.loser.login} 被顶趴了`;
-    const fs = clamp(s * 0.20, 15, 26);
-    const by = this.cy + this.r * 0.38 + 10;
+    if (!intro && (!this.winner || !this.loser)) return;
+    const fs = clamp(s * 0.19, 15, 24);
+    const maxBannerW = Math.min(W - 32, 340);
 
     g.save();
     g.textAlign = 'center';
     g.textBaseline = 'middle';
 
     g.font = `800 ${fs}px "PingFang SC","Microsoft YaHei",system-ui,sans-serif`;
+    const title = fitText(g, intro ? '擂台开打' : `${this.winner.login} 赢了`, maxBannerW - 36);
     const w1 = g.measureText(title).width;
-    g.font = `600 ${fs * 0.62}px "PingFang SC","Microsoft YaHei",system-ui,sans-serif`;
+    g.font = `600 ${fs * 0.60}px "PingFang SC","Microsoft YaHei",system-ui,sans-serif`;
+    const sub = fitText(g, intro ? `${a.login}  VS  ${b.login}` : `${this.loser.login} 被顶趴了`, maxBannerW - 36);
     const w2 = g.measureText(sub).width;
-    const pw = Math.max(w1, w2) + fs * 1.8;
-    const ph = fs * 1.9;
+    const pw = Math.min(maxBannerW, Math.max(w1, w2) + fs * 1.8);
+    const ph = fs * 1.95;
+    const by = Math.min(this.cy + this.r * 0.36 + 10, floorY - ph - 6);
 
-    g.fillStyle = 'rgba(255,255,255,.94)';
-    g.strokeStyle = 'rgba(120,90,100,.16)';
-    g.lineWidth = 1;
+    g.shadowColor = 'rgba(56,30,24,.18)';
+    g.shadowBlur = 12;
+    g.shadowOffsetY = 4;
+    g.fillStyle = 'rgba(255,253,248,.96)';
     roundRect(g, x - pw / 2, by, pw, ph, Math.min(16, ph / 2));
     g.fill();
+    g.shadowBlur = 0; g.shadowOffsetY = 0;
+    g.strokeStyle = 'rgba(116,84,64,.18)';
+    g.lineWidth = 1.2;
     g.stroke();
 
     g.fillStyle = '#4a2531';
     g.font = `800 ${fs}px "PingFang SC","Microsoft YaHei",system-ui,sans-serif`;
-    g.fillText(title, x, by + fs * 0.74);
-    g.fillStyle = 'rgba(96,64,74,.62)';
-    g.font = `600 ${fs * 0.62}px "PingFang SC","Microsoft YaHei",system-ui,sans-serif`;
-    g.fillText(sub, x, by + fs * 1.42);
+    g.fillText(title, x, by + fs * 0.72);
+    g.fillStyle = 'rgba(96,64,74,.68)';
+    g.font = `600 ${fs * 0.60}px "PingFang SC","Microsoft YaHei",system-ui,sans-serif`;
+    g.fillText(sub, x, by + fs * 1.44);
     g.restore();
   },
 };
@@ -4683,7 +4823,7 @@ const EVENTS = [
       World.shake = Math.max(World.shake, 1.1);
       Sfx.thunder();
       for (let i = 0; i < 3; i++) {
-        setTimeout(() => {
+        World.after(() => {
           if (World.rain > 0) {
             World.lightning = 0.75;
             World.burst(rand(W * 0.2, W * 0.8), 40, 10, '#cfe6ff', { speed: 1.2 });
@@ -4710,10 +4850,10 @@ const EVENTS = [
     run() {
       const cnt = randi(5, 8);
       for (let i = 0; i < cnt; i++) {
-        setTimeout(() => {
+        World.after(() => {
           const x = rand(W * 0.10, W * 0.90), landY = rand(groundTop + 68, floorY - 16);
           World.apples.push({ x, y: rand(-60, 30), v: rand(240, 360), landY, t: 0, life: 2.2 });
-          setTimeout(() => {
+          World.after(() => {
             World.spawnFood({ x, y: landY, k: pick(['apple', 'peach', 'strawb', 'pear']), force: true });
             World.burst(x, landY, 6, '#ffd9e4', { speed: 0.7 });
           }, 560);
@@ -4753,7 +4893,7 @@ const EVENTS = [
         p.tx = pen.x + rand(-pen.rx * 0.9, pen.rx * 0.9);
         p.ty = pen.y + rand(-pen.ry * 0.6, pen.ry * 0.9);
       }
-      setTimeout(() => {
+      World.after(() => {
         Sfx.mudSplash(pen.x);
         for (const p of World.pigs) {
           if (Math.hypot(p.x - pen.x, p.y - pen.y) < pen.rx * 1.4) {
@@ -4767,7 +4907,7 @@ const EVENTS = [
   {
     id: 'newcomer', name: '来了头新猪', hint: '从栅栏外面溜进来一头陌生猪', quiet: true, w: 1,
     run() {
-      if (World.pigs.length >= MAX_PIGS) return false;
+      if (BR.active || World.pigs.length >= MAX_PIGS) return false;
       const name = pick(['newbie', 'anon-pig', 'drive-by', 'first-pr', 'hotfix-hog', 'lgtm-pig', 'git-oink', 'wild-boar']);
       const np = new Pig({ login: name, commits: randi(3, 28) }, World.pigs.length, World.pigs.length + 1);
       np.x = rand(W * 0.2, W * 0.8); np.y = groundTop + 32;
@@ -4775,8 +4915,14 @@ const EVENTS = [
       World.pigs.push(np);
       Sfx.oink(np.x, 1.18);
       World.rank = [...World.pigs].sort((a, b) => b.commits - a.commits);
-      updateCard({ repo: currentRepo, contributors: World.pigs.map((p) => ({ login: p.login, commits: p.commits })) }, currentLive);
-      log(`<b>来了头新猪</b> · [${np.trait.name}] <b>${name}</b> 从栅栏缝里钻了进来`, 'event');
+      if (currentModeTag === 'live') {
+        el.rcPigs.textContent = World.pigs.length;
+      } else {
+        _source = [..._source, { login: name, commits: np.commits }];
+        updateCard({ repo: currentRepo, contributors: _source }, currentLive);
+      }
+      renderRoster(true);
+      log(`<b>来了头新猪</b> · [${esc(np.trait.name)}] <b>${esc(name)}</b> 从栅栏缝里钻了进来`, 'event');
       return true;
     },
   },
@@ -4842,8 +4988,8 @@ const EVENTS = [
       const start = pick(awake);
       const sorted = [...awake].sort((a, b) => dist2(a, start) - dist2(b, start)).slice(0, Math.min(6, awake.length));
       sorted.forEach((p, idx) => {
-        setTimeout(() => {
-          if (World.mode === 'calm' && !p.duel && !p.fight && p.knock <= 0) {
+        World.after(() => {
+          if (World.mode === 'calm' && !p.dead && !p.duel && !p.fight && p.knock <= 0) {
             p.state = 'nap'; p.soloNapT = rand(4.5, 6.8); p.act = null;
             Sfx.yawn(p.x);
             World.pop(p.x, p.y - p.size() * 0.9, '哈欠~', '#5b7ec9');
@@ -4913,7 +5059,7 @@ function triggerRandomEvent(force) {
 /* ------------------------------ 粒子 / 天气 绘制 ------------------------------ */
 // 🌈 的 Noto 贴图是斜着裁在正方形里的（右侧被切平），直接贴会露出直角边，
 // 所以这条彩虹还是画的：颜色照抄 Noto 那七道色带，圆头收尾。
-const RAINBOW_BANDS = ['#ff6b4a', '#ffa53e', '#ffd83d', '#8ed34e', '#4fc3f7', '#9b8cf0'];
+const RAINBOW_BANDS = ['#ff6b4a', '#ffa53e', '#ffd83d', '#8ed34e', '#4fc3f7', '#5c7cfa', '#9b8cf0'];
 
 function drawRainbow(g, a) {
   const rh = Math.min(W * 0.54, H * 0.40);
@@ -5220,7 +5366,6 @@ function frame(now) {
   drawWeather(ctx);
   drawApples(ctx);
   Arena.drawGround(ctx);
-  BR.drawZone(ctx);
   drawFood(ctx);
 
   // 按 y 排序，后面的猪先画
@@ -5257,53 +5402,91 @@ function frame(now) {
 function drawHoverCard(g, p) {
   const s = p.size();
   const x = p.x;
-  const bottom = p.y - p.lift - s * (p.king ? 0.92 : 0.82) - 6;
-  const fs = clamp(s * 0.086, 11.5, 14.5);
-  const sfs = Math.max(9.5, fs * 0.74);
-  const title = p.login;
+  const headBottom = p.y - p.lift - s * (p.king ? 1.06 : 0.90) - 8;
+  const fs = clamp(s * 0.092, 12, 14.5);
+  const sfs = Math.max(10, fs * 0.76);
+  const lfs = Math.max(9.5, fs * 0.72);
+  const maxCardW = clamp(W - 24, 196, 268);
+  const padX = 12;
+
   const trait = p.trait ? p.trait.name : '闲逛';
-  const meta = `${p.commits} 贡献 · ${p.moodText()}${p.wins > 0 ? ` · ${p.wins}胜` : ''}`;
+  const buffMap = { giant: '巨无霸', tiny: '迷你', turbo: '暴走', shield: '护盾' };
+  const buffTxt = p.buffKind && p.buffT > 0 ? ` · ${buffMap[p.buffKind] || ''}${Math.ceil(p.buffT)}s` : '';
+  const rawMeta = BR.active
+    ? `${p.kills} 淘汰 · ${p.moodText()}${buffTxt}`
+    : `${p.commits} 贡献 · ${p.moodText()}${p.wins > 0 ? ` · ${p.wins}胜` : ''}${buffTxt}`;
 
   g.save();
-  g.font = `800 ${fs}px "PingFang SC","Microsoft YaHei",sans-serif`;
-  const nameW = g.measureText(title).width;
   g.font = `700 ${sfs}px "PingFang SC","Microsoft YaHei",sans-serif`;
   const traitW = g.measureText(trait).width + 12;
+
+  g.font = `800 ${fs}px "PingFang SC","Microsoft YaHei",sans-serif`;
+  const title = fitText(g, p.login, maxCardW - padX * 2 - traitW - 8);
+  const nameW = g.measureText(title).width;
+
+  g.font = `600 ${sfs}px "PingFang SC","Microsoft YaHei",sans-serif`;
+  const meta = fitText(g, rawMeta, maxCardW - padX * 2);
   const metaW = g.measureText(meta).width;
 
-  const lfs = Math.max(9, fs * 0.68);
   g.font = `700 ${lfs}px "PingFang SC","Microsoft YaHei",sans-serif`;
   const labelW = g.measureText('体力').width;
+  const hpCur = Math.round(p.fight ? p.fight.hp : p.hp);
+  const hpCap = p.fight ? ARENA_HP : p.hpMax;
+  const hpNum = `${hpCur}/${hpCap}`;
+  const skNum = p.charged ? '满能' : `${p.food}/${p.skillCap()}`;
+  const numW = Math.max(g.measureText(hpNum).width, g.measureText(skNum).width);
 
-  const bh = Math.max(4.5, fs * 0.36);
-  const rowH = Math.max(bh + 6, lfs + 4);
-  const padX = 11;
-  const barW = Math.max(76, Math.max(nameW + traitW + 8, metaW) - labelW - 8);
-  const w = Math.max(nameW + traitW + padX * 2 + 8, metaW + padX * 2, padX * 2 + labelW + 8 + barW);
-  const h = fs * 1.45 + sfs * 1.35 + rowH * 2 + 12;
-  const top = Math.max(8, bottom - h);
-  const cx = clamp(x, w / 2 + 8, Math.max(w / 2 + 8, W - w / 2 - 8));
+  const bh = 6;
+  const rowH = Math.max(bh + 7, lfs + 5);
+  const minBarRowW = labelW + 8 + 72 + 8 + numW;
+  const w = clamp(Math.max(nameW + traitW + padX * 2 + 8, metaW + padX * 2, minBarRowW + padX * 2), 178, maxCardW);
+  const h = 10 + fs * 1.25 + 4 + sfs * 1.2 + 8 + rowH * 2 + 8;
+
+  const hudSafe = getHudTopSafe();
+  const flipDown = headBottom - h < hudSafe;
+  const top = flipDown ? Math.min(H - h - 14, p.y + s * 0.24) : headBottom - h;
+  const cx = clamp(x, w / 2 + 10, Math.max(w / 2 + 10, W - w / 2 - 10));
   const left = cx - w / 2;
 
-  g.shadowColor = 'rgba(60,39,32,.18)';
-  g.shadowBlur = 14;
+  // 气泡主体 + 小指向三角
+  const tipX = clamp(x, left + 16, left + w - 16);
+  const tipY = flipDown ? top : top + h;
+  const tipDir = flipDown ? -1 : 1;
+
+  g.shadowColor = 'rgba(54,32,26,.20)';
+  g.shadowBlur = 16;
   g.shadowOffsetY = 5;
-  g.fillStyle = 'rgba(255,253,247,.96)';
+  g.fillStyle = 'rgba(255,253,248,.96)';
   roundRect(g, left, top, w, h, 14);
   g.fill();
   g.shadowBlur = 0; g.shadowOffsetY = 0;
-  g.strokeStyle = 'rgba(116,84,64,.20)';
+  g.strokeStyle = 'rgba(116,84,64,.18)';
   g.lineWidth = 1.2;
   g.stroke();
 
+  // 指向小猪的小三角（盖住边线）
+  g.beginPath();
+  g.moveTo(tipX - 6, tipY - tipDir * 1.2);
+  g.lineTo(tipX, tipY + tipDir * 6);
+  g.lineTo(tipX + 6, tipY - tipDir * 1.2);
+  g.closePath();
+  g.fillStyle = 'rgba(255,253,248,.96)';
+  g.fill();
+  g.beginPath();
+  g.moveTo(tipX - 6, tipY);
+  g.lineTo(tipX, tipY + tipDir * 6);
+  g.lineTo(tipX + 6, tipY);
+  g.strokeStyle = 'rgba(116,84,64,.18)';
+  g.stroke();
+
   // 第一行：名字 + 性格标签
-  const r1Y = top + 9 + fs * 0.5;
+  const r1Y = top + 11 + fs * 0.48;
   g.font = `800 ${fs}px "PingFang SC","Microsoft YaHei",sans-serif`;
   g.fillStyle = '#3c2720';
   g.textAlign = 'left'; g.textBaseline = 'middle';
   g.fillText(title, left + padX, r1Y);
 
-  const tx = left + padX + nameW + 6;
+  const tx = left + padX + nameW + 7;
   const th = sfs + 6;
   g.fillStyle = p.trait ? p.trait.bg : '#f4ece8';
   roundRect(g, tx, r1Y - th / 2, traitW, th, th / 2);
@@ -5313,25 +5496,36 @@ function drawHoverCard(g, p) {
   g.textAlign = 'center';
   g.fillText(trait, tx + traitW / 2, r1Y + 0.5);
 
-  // 第二行：贡献 + 心情 + 胜场
-  const r2Y = r1Y + fs * 0.92 + 2;
+  // 第二行：贡献 / 淘汰 + 心情 + 胜场 + Buff
+  const r2Y = r1Y + fs * 0.85 + 6;
   g.textAlign = 'left';
+  g.font = `600 ${sfs}px "PingFang SC","Microsoft YaHei",sans-serif`;
   g.fillStyle = '#7a6258';
   g.fillText(meta, left + padX, r2Y);
 
-  // 体力与技能条
+  // 分隔细线
+  const sepY = r2Y + sfs * 0.72 + 4;
+  g.fillStyle = 'rgba(116,84,64,.10)';
+  g.fillRect(left + padX, sepY, w - padX * 2, 1);
+
+  // 第三、四行：体力与技能条（带数值）
   const bx = left + padX + labelW + 7;
-  const by = r2Y + sfs * 0.95 + 2;
+  const by = sepY + 8;
   const sy = by + rowH;
-  const realBarW = left + w - padX - bx;
+  const realBarW = left + w - padX - numW - 7 - bx;
 
   g.font = `700 ${lfs}px "PingFang SC","Microsoft YaHei",sans-serif`;
   g.textAlign = 'right';
-  g.fillStyle = 'rgba(122,98,88,.78)';
+  g.fillStyle = 'rgba(122,98,88,.82)';
   g.fillText('体力', bx - 6, by + bh / 2);
   g.fillText('技能', bx - 6, sy + bh / 2);
 
-  const hpK = clamp(p.fight ? p.fight.hp / ARENA_HP : p.hp / p.hpMax, 0, 1);
+  g.fillStyle = '#5b4238';
+  g.fillText(hpNum, left + w - padX, by + bh / 2);
+  g.fillStyle = p.charged ? '#c87200' : '#5b4238';
+  g.fillText(skNum, left + w - padX, sy + bh / 2);
+
+  const hpK = clamp(hpCur / Math.max(1, hpCap), 0, 1);
   g.fillStyle = 'rgba(116,84,64,.14)';
   roundRect(g, bx, by, realBarW, bh, bh / 2);
   g.fill();
@@ -5424,7 +5618,8 @@ const Badge = {
     g.restore();
   },
 
-  draw(king, repoName, scale, theme = 'meadow') {
+  draw(king, repoName, scale, theme = 'meadow', opt = {}) {
+    const isBR = !!opt.br;
     const w = 640, h = 186;
     const c = document.createElement('canvas');
     c.width = Math.round(w * scale);
@@ -5494,36 +5689,37 @@ const Badge = {
     this.crown(g, headX, headTop + 2, pigSize * 0.27);
 
     const x0 = 172;
+    const dstr = this.dateStr();
+    g.font = '700 11px "PingFang SC","Microsoft YaHei",system-ui,sans-serif';
+    const dw = g.measureText(dstr).width + 22;
+    const maxTextW = w - x0 - 28;
+
     g.textAlign = 'left'; g.textBaseline = 'alphabetic';
     g.fillStyle = pal.kicker;
     g.font = '800 11px "PingFang SC","Microsoft YaHei",system-ui,sans-serif';
-    g.fillText('DAILY PIG · CHAMPION', x0, 52);
+    g.fillText(isBR ? 'BATTLE ROYALE · WINNER' : 'DAILY PIG · CHAMPION', x0, 52);
 
     MARKS.draw(g, 'sparkle', 142, 60, 27, { alpha: 0.9, rot: 0.18 });
     MARKS.draw(g, 'sparkle', 42, 124, 18, { alpha: 0.72, rot: -0.28 });
 
     g.fillStyle = pal.title;
-    g.font = '900 33px "PingFang SC","Microsoft YaHei",system-ui,sans-serif';
-    g.fillText('本日最强猪', x0 - 2, 95);
-    const tw = g.measureText('本日最强猪').width;
-    g.fillText('！', x0 - 2 + tw - 4, 95);
-    g.fillText('！', x0 - 2 + tw + 10, 95);
+    g.font = '900 32px "PingFang SC","Microsoft YaHei",system-ui,sans-serif';
+    const mainTitle = isBR ? '大逃杀吃鸡冠军！' : '本日最强猪！';
+    g.fillText(fitText(g, mainTitle, maxTextW), x0 - 2, 95);
 
     g.fillStyle = pal.sub;
     g.font = '700 13.5px "PingFang SC","Microsoft YaHei",system-ui,sans-serif';
     const name = king ? `@${king.login}` : '@someone';
-    const commits = king ? king.commits : 0;
     const traitTag = king && king.trait ? ` · [${king.trait.name}]` : '';
-    const winTag = king && king.wins > 0 ? ` · ${king.wins}胜` : '';
-    g.fillText(`${name} · ${commits} commits${traitTag}${winTag}`, x0, 124);
+    const subLine = isBR
+      ? `${name} · ${king ? king.kills : 0} 淘汰 · 存活 ${Math.round(opt.brTime || 0)}s${traitTag}`
+      : `${name} · ${king ? king.commits : 0} commits${traitTag}${king && king.wins > 0 ? ` · ${king.wins}胜` : ''}`;
+    g.fillText(fitText(g, subLine, maxTextW), x0, 124);
 
     g.fillStyle = pal.repo;
     g.font = '600 11.5px "PingFang SC","Microsoft YaHei",system-ui,sans-serif';
-    g.fillText(repoName, x0, 145);
+    g.fillText(fitText(g, repoName, maxTextW - 120), x0, 145);
 
-    const dstr = this.dateStr();
-    g.font = '700 11px "PingFang SC","Microsoft YaHei",system-ui,sans-serif';
-    const dw = g.measureText(dstr).width + 22;
     roundRect(g, w - 24 - dw, 22, dw, 24, 12);
     g.fillStyle = pal.pillBg; g.fill();
     g.lineWidth = 1; g.strokeStyle = pal.stroke; g.stroke();
@@ -5563,6 +5759,7 @@ const SAMPLE = {
 
 let currentRepo = SAMPLE.repo;
 let currentLive = false;
+const repoCache = new Map();
 
 async function fetchRepo(slug) {
   const clean = slug.trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\/+$/, '');
@@ -5571,25 +5768,44 @@ async function fetchRepo(slug) {
     throw new Error('格式应该是 owner/repo');
   }
   const full = `${parts[0]}/${parts[1]}`;
+  const cacheKey = full.toLowerCase();
+  const cached = repoCache.get(cacheKey);
+  if (cached && Date.now() - cached.ts < 5 * 60 * 1000) {
+    return cached.data;
+  }
+
   const opt = { headers: { Accept: 'application/vnd.github+json' } };
+  const rateMsg = (res) => {
+    const reset = Number(res.headers.get('X-RateLimit-Reset'));
+    if (reset) {
+      const mins = Math.max(1, Math.ceil((reset * 1000 - Date.now()) / 60000));
+      return `GitHub 限流了，约 ${mins} 分钟后再试`;
+    }
+    return 'GitHub 限流了，过一会儿再试';
+  };
 
   const rr = await fetch(`https://api.github.com/repos/${full}`, opt);
   if (rr.status === 404) throw new Error('仓库不存在，或者还没公开');
-  if (rr.status === 403) throw new Error('GitHub 限流了，过一会儿再试');
+  if (rr.status === 403 || rr.status === 429) throw new Error(rateMsg(rr));
   if (!rr.ok) throw new Error(`拉取失败（${rr.status}）`);
 
   const cr = await fetch(`https://api.github.com/repos/${full}/contributors?per_page=100`, opt);
+  if (cr.status === 403 || cr.status === 429) throw new Error(rateMsg(cr));
   if (!cr.ok) throw new Error(`贡献者拉取失败（${cr.status}）`);
   const list = await cr.json();
   if (!Array.isArray(list) || !list.length) throw new Error('这个仓库还没有贡献者');
 
-  return {
-    repo: full,
-    contributors: list
-      .filter((u) => u && u.login)
-      .map((u) => ({ login: u.login, commits: u.contributions || 0 }))
-      .filter((u) => u.commits > 0),
-  };
+  const valid = list
+    .filter((u) => u && u.login)
+    .map((u) => ({ login: String(u.login), commits: u.contributions || 0, isBot: u.type === 'Bot' || /\[bot\]$/i.test(u.login) }))
+    .filter((u) => u.commits > 0);
+  const humans = valid.filter((u) => !u.isBot);
+  const picked = (humans.length ? humans : valid).map(({ login, commits }) => ({ login, commits }));
+  if (!picked.length) throw new Error('这个仓库还没有有效贡献者');
+
+  const data = { repo: full, contributors: picked };
+  repoCache.set(cacheKey, { ts: Date.now(), data });
+  return data;
 }
 
 const RANDOM_NAMES = [
@@ -5633,8 +5849,10 @@ const el = {
   repoInput: document.getElementById('repoInput'),
   loadBtn: document.getElementById('loadBtn'),
   modal: document.getElementById('modal'),
+  badgeModalTitle: document.getElementById('badgeModalTitle'),
   badgeImg: document.getElementById('badgeImg'),
   mdBox: document.getElementById('mdBox'),
+  hudTop: document.querySelector('.hud-top'),
   logoPig: document.getElementById('logoPig'),
   atmoDot: document.getElementById('atmoDot'),
   atmoLabel: document.getElementById('atmoLabel'),
@@ -5666,6 +5884,19 @@ const el = {
 let currentModeTag = 'sample'; // sample | live | random
 let currentBadgeTheme = 'meadow';
 let lastRosterSync = 0;
+let badgeModeBR = false;
+let lastHudH = 0;
+function syncHudLayout() {
+  if (!el.hudTop) return;
+  const bottom = Math.ceil(el.hudTop.getBoundingClientRect().bottom);
+  if (bottom > 0 && bottom !== lastHudH) {
+    lastHudH = bottom;
+    document.documentElement.style.setProperty('--hud-h', `${bottom}px`);
+  }
+}
+function getHudTopSafe() {
+  return (lastHudH || 76) + 8;
+}
 
 let toastTimer = 0;
 function toast(text) {
@@ -5711,7 +5942,7 @@ function loadPigs(data, live, modeTag) {
   updateCard(data, live);
   renderRoster(true);
   const king = World.rank[0];
-  if (king) log(`猪圈开张，<b>${king.login}</b>[${king.trait.name}] 今天最壮`, 'event');
+  if (king) log(`猪圈开张，<b>${esc(king.login)}</b>[${esc(king.trait.name)}] 今天最壮`, 'event');
 }
 
 function drawLogo() {
@@ -5765,6 +5996,7 @@ function updateStatusHud() {
   if (!el.rosterDrawer.hidden && clock - lastRosterSync > 0.6) {
     renderRoster(false);
   }
+  syncHudLayout();
 }
 
 function renderRoster(force) {
@@ -5772,7 +6004,7 @@ function renderRoster(force) {
   if (!force && el.rosterDrawer.hidden) return;
   lastRosterSync = clock;
   const list = BR.active
-    ? [...World.pigs.sort((a, b) => b.hp - a.hp), ...[...BR.eliminated].reverse()]
+    ? [...[...World.pigs].sort((a, b) => b.hp - a.hp), ...[...BR.eliminated].reverse()]
     : [...World.pigs].sort((a, b) => (b.king ? 1 : 0) - (a.king ? 1 : 0) || b.commits - a.commits);
   const frag = document.createDocumentFragment();
   list.forEach((p, i) => {
@@ -5780,16 +6012,16 @@ function renderRoster(force) {
     btn.type = 'button';
     btn.className = 'roster-item' + (p.king ? ' is-king' : '') + (p.dead ? ' is-dead' : '');
     const hpPct = Math.round(clamp((p.fight ? p.fight.hp / ARENA_HP : p.hp / p.hpMax) * 100, 0, 100));
-    const skPct = Math.round((p.charged ? 1 : p.food / SKILL_CAP) * 100);
+    const skPct = Math.round((p.charged ? 1 : p.food / p.skillCap()) * 100);
     btn.innerHTML =
       `<span class="ri-rank">${p.dead ? '#' + p.elimRank : p.king ? '王' : i + 1}</span>` +
       `<span class="ri-main">` +
         `<span class="ri-top">` +
-          `<span class="ri-name">${p.login}</span>` +
-          `<span class="ri-trait" style="background:${p.trait.bg};color:${p.trait.fg}">${p.trait.name}</span>` +
+          `<span class="ri-name">${esc(p.login)}</span>` +
+          `<span class="ri-trait" style="background:${p.trait.bg};color:${p.trait.fg}">${esc(p.trait.name)}</span>` +
         `</span>` +
         `<span class="ri-sub">` +
-          `<span>${p.moodText()}</span>` +
+          `<span>${esc(p.moodText())}</span>` +
           `<span class="ri-bars">` +
             `<span class="ri-bar hp"><i style="width:${hpPct}%"></i></span>` +
             `<span class="ri-bar sk"><i style="width:${skPct}%"></i></span>` +
@@ -5860,24 +6092,37 @@ function pokePig(p, fromRoster) {
   toast(`${p.login} [${p.trait.name}] · ${p.commits} commits`);
 }
 
-function renderBadgePreview() {
-  const king = World.pigs.find((p) => p.king) || (World.rank && World.rank[0]);
-  const c = Badge.draw(king, currentRepo, 2, currentBadgeTheme);
-  el.badgeImg.src = c.toDataURL('image/png');
-  const file = `daily-pig-${currentRepo.replace('/', '-')}.png`;
-  el.mdBox.textContent = `![本日最强猪](${file})`;
+function getBadgeTarget() {
+  if (badgeModeBR && BR.winner) return BR.winner;
+  return World.pigs.find((p) => p.king) || (World.rank && World.rank[0]);
 }
 
-function openBadge() {
+function renderBadgePreview() {
+  const king = getBadgeTarget();
+  const isBR = badgeModeBR && !!king;
+  const c = Badge.draw(king, currentRepo, 2, currentBadgeTheme, { br: isBR, brTime: BR.t });
+  el.badgeImg.src = c.toDataURL('image/png');
+  if (el.badgeModalTitle) {
+    el.badgeModalTitle.textContent = isBR ? '大逃杀吃鸡冠军徽章' : '本日最强猪徽章';
+  }
+  const slug = currentRepo.replace('/', '-');
+  const file = isBR ? `daily-pig-br-${slug}.png` : `daily-pig-${slug}.png`;
+  el.mdBox.textContent = `![${isBR ? '大逃杀吃鸡冠军' : '本日最强猪'}](./${file})`;
+}
+
+function openBadge(fromBR) {
+  badgeModeBR = typeof fromBR === 'boolean' ? fromBR : (BR.active && BR.over && !!BR.winner);
   renderBadgePreview();
   el.modal.hidden = false;
 }
 
 function downloadBadge() {
-  const king = World.pigs.find((p) => p.king) || (World.rank && World.rank[0]);
-  const c = Badge.draw(king, currentRepo, 2, currentBadgeTheme);
+  const king = getBadgeTarget();
+  const isBR = badgeModeBR && !!king;
+  const c = Badge.draw(king, currentRepo, 2, currentBadgeTheme, { br: isBR, brTime: BR.t });
   const a = document.createElement('a');
-  a.download = `daily-pig-${currentRepo.replace('/', '-')}.png`;
+  const slug = currentRepo.replace('/', '-');
+  a.download = isBR ? `daily-pig-br-${slug}.png` : `daily-pig-${slug}.png`;
   a.href = c.toDataURL('image/png');
   a.click();
 }
@@ -5907,7 +6152,7 @@ function bind() {
       toast(`载入 ${data.repo}`);
     } catch (err) {
       toast(err.message || '拉取失败');
-      log(`拉取失败：${err.message || '未知错误'}`);
+      log(`拉取失败：${esc(err.message || '未知错误')}`);
     } finally {
       el.loadBtn.disabled = false;
       el.loadBtn.textContent = '拉取';
@@ -5922,7 +6167,7 @@ function bind() {
   el.brModal.addEventListener('click', (e) => { if (e.target === el.brModal) el.brModal.hidden = true; });
   document.getElementById('btnBrAgain').addEventListener('click', () => BR.start());
   document.getElementById('btnBrExit').addEventListener('click', () => BR.stop(true));
-  document.getElementById('btnBrBadge').addEventListener('click', () => { el.brModal.hidden = true; openBadge(); });
+  document.getElementById('btnBrBadge').addEventListener('click', () => { el.brModal.hidden = true; openBadge(true); });
 
   document.getElementById('btnEvent').addEventListener('click', () => {
     if (BR.active) {
@@ -5999,7 +6244,7 @@ function bind() {
     renderBadgePreview();
   });
 
-  document.getElementById('btnBadge').addEventListener('click', openBadge);
+  document.getElementById('btnBadge').addEventListener('click', () => openBadge());
   document.getElementById('btnClose').addEventListener('click', () => { el.modal.hidden = true; });
   el.modal.addEventListener('click', (e) => { if (e.target === el.modal) el.modal.hidden = true; });
   document.getElementById('btnDownload').addEventListener('click', downloadBadge);
@@ -6035,6 +6280,8 @@ function bind() {
     const r = stage.getBoundingClientRect();
     const x = e.clientX - r.left, y = e.clientY - r.top;
     if (y >= groundTop + 20 && y <= floorY + 12) {
+      if (BR.active && BR.over) return;
+      if (Arena.active && Arena.inRing(x, y)) { toast('擂台赛里别乱扔吃的'); return; }
       const f = World.spawnFood({ x, y, force: true });
       if (f) {
         Sfx.dropFood(x, f.special);
@@ -6079,15 +6326,19 @@ function resize() {
   stage.height = Math.round(H * DPR);
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
 
-  // 竖屏时把地平线抬高：手机上空着一大片天空，猪全挤在下半屏
+  // 竖屏时把地平线抬高，底部留出操作栏空间不挡住名字与技能条
   groundTop = H * (W / H < 0.78 ? 0.31 : 0.40);
-  floorY = H * 0.88;
+  floorY = H * (W <= 680 ? 0.78 : 0.84);
   UNIT = clamp(Math.min(W / 1180, H / 760), 0.70, 1.2);
 
+  syncHudLayout();
   Scene.build();
 }
 
 async function boot() {
+  if (document.body && document.body.dataset) {
+    document.body.dataset.atmo = (ATMOS[World.atmoIdx] || ATMOS[0]).id;
+  }
   resize();
   bind();
 
@@ -6101,7 +6352,7 @@ async function boot() {
     drawLogo();
     Scene.build();                // 贴图到位后重铺一次背景（树 / 花才会长出来）
   } catch (e) {
-    log('素材加载失败：' + (e.message || e));
+    log('素材加载失败：' + esc(e.message || e));
   }
 
   // 素材要是被路径挡掉了，猪会一只都不画、场景退回手绘 —— 那样看着像「猪都不见了」，

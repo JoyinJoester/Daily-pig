@@ -45,6 +45,7 @@ body{
 }
 
 .ico{width:16px;height:16px;flex:none;display:block}
+.show-xs{display:none}
 
 /* =============================== 顶栏 HUD =============================== */
 .hud-top{
@@ -276,9 +277,9 @@ body{
 /* ============================ 猪圈花名册抽屉 ============================ */
 .roster-drawer{
   position:absolute;z-index:9;
-  top:76px;left:16px;
+  top:calc(var(--hud-h, 76px) + 10px);left:16px;
   width:296px;max-width:calc(100vw - 32px);
-  max-height:min(430px, calc(100dvh - 190px));
+  max-height:min(430px, calc(100dvh - var(--hud-h, 76px) - 132px));
   display:flex;flex-direction:column;
   background:var(--cream-strong);
   border:1.5px solid var(--border);
@@ -363,7 +364,7 @@ body{
 /* =============================== 中央气泡 =============================== */
 .toast{
   position:absolute;z-index:10;
-  left:50%;top:88px;
+  left:50%;top:calc(var(--hud-h, 76px) + 10px);
   transform:translate(-50%,-10px) scale(.96);
   padding:8px 18px;border-radius:999px;
   background:rgba(56,34,26,.92);color:#fffdf7;
@@ -595,8 +596,8 @@ body{
   .atmo-chip{padding:4px 10px;font-size:11px}
   .event-pill{padding:4px 10px;font-size:11px}
 
-  .roster-drawer{top:148px;left:10px;right:10px;width:auto;max-width:none}
-  .toast{top:184px;font-size:12px;padding:7px 14px}
+  .roster-drawer{top:calc(var(--hud-h, 136px) + 8px);left:10px;right:10px;width:auto;max-width:none}
+  .toast{top:calc(var(--hud-h, 136px) + 8px);font-size:12px;padding:7px 14px}
 
   .dock{
     padding:0 10px calc(10px + env(safe-area-inset-bottom));
@@ -605,19 +606,20 @@ body{
   .log{max-height:66px;font-size:11px}
   .log p{padding:4px 9px;border-radius:9px}
 
+  .show-xs{display:inline}
   .acts{
     display:grid;
-    grid-template-columns:repeat(4,minmax(0,1fr)) 38px;
-    gap:5px;padding:4px;border-radius:15px;
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    gap:5px;padding:5px;border-radius:15px;
     width:100%;
   }
   .act-btn{
-    flex-direction:column;gap:2px;
-    padding:6px 2px;border-radius:11px;
-    font-size:10.5px;min-width:0;
+    flex-direction:row;gap:4px;
+    padding:7px 4px;border-radius:11px;
+    font-size:11.5px;min-width:0;
   }
   .act-btn .ico{width:15px;height:15px}
-  .act-btn.icon-only{padding:6px 0;height:100%}
+  .act-btn.icon-only{padding:7px 4px;flex:unset}
   .sheet{padding:14px 14px 16px;border-radius:18px}
 }
 
@@ -679,7 +681,7 @@ body.cutin .toast{
 
 .kill-feed{
   position:absolute;z-index:7;
-  top:102px;right:16px;
+  top:calc(var(--hud-h, 88px) + 12px);right:16px;
   display:flex;flex-direction:column;align-items:flex-end;gap:5px;
   pointer-events:none;max-width:min(280px, calc(100vw - 32px));
 }
@@ -757,14 +759,93 @@ body.cutin .toast{
 body.cutin .kill-feed{opacity:0;pointer-events:none}
 
 @media (max-width:680px){
-  .kill-feed{top:186px;right:10px}
-  .acts{
-    grid-template-columns:repeat(3,minmax(0,1fr));
-    gap:5px;padding:5px;
-  }
-  .act-btn{
-    flex-direction:row;gap:4px;
-    padding:7px 4px;font-size:11.5px;
-  }
-  .act-btn.icon-only{padding:7px 4px}
+  .kill-feed{top:calc(var(--hud-h, 136px) + 46px);right:10px}
+}
+
+/* ============================ 夜色 / 暮色氛围联动 ============================ */
+body[data-atmo="night"],
+body[data-atmo="twilight"]{
+  --cream-soft:rgba(28,24,48,.76);
+  --cream-strong:rgba(36,30,58,.92);
+  --border:rgba(255,232,244,.16);
+  --border-strong:rgba(255,232,244,.28);
+}
+body[data-atmo="night"] .ranch-pill,
+body[data-atmo="twilight"] .ranch-pill,
+body[data-atmo="night"] .atmo-chip,
+body[data-atmo="twilight"] .atmo-chip,
+body[data-atmo="night"] .repo-box,
+body[data-atmo="twilight"] .repo-box,
+body[data-atmo="night"] .chip-btn,
+body[data-atmo="twilight"] .chip-btn,
+body[data-atmo="night"] .chaos-seg,
+body[data-atmo="twilight"] .chaos-seg,
+body[data-atmo="night"] .acts,
+body[data-atmo="twilight"] .acts{
+  color:#f7eef3;
+  box-shadow:0 10px 26px rgba(8,6,20,.34), inset 0 1px 0 rgba(255,255,255,.12);
+}
+body[data-atmo="night"] .ranch-title-row strong,
+body[data-atmo="twilight"] .ranch-title-row strong,
+body[data-atmo="night"] .ranch-stats b,
+body[data-atmo="twilight"] .ranch-stats b,
+body[data-atmo="night"] .repo-box input,
+body[data-atmo="twilight"] .repo-box input{
+  color:#fff8fb;
+}
+body[data-atmo="night"] .ranch-sub,
+body[data-atmo="twilight"] .ranch-sub,
+body[data-atmo="night"] .ranch-stats i,
+body[data-atmo="twilight"] .ranch-stats i,
+body[data-atmo="night"] .chev,
+body[data-atmo="twilight"] .chev,
+body[data-atmo="night"] .chaos-seg button,
+body[data-atmo="twilight"] .chaos-seg button{
+  color:rgba(240,224,234,.72);
+}
+body[data-atmo="night"] .ranch-stats,
+body[data-atmo="twilight"] .ranch-stats{
+  background:rgba(255,255,255,.08);
+}
+body[data-atmo="night"] .ranch-stats .king-stat b,
+body[data-atmo="twilight"] .ranch-stats .king-stat b{
+  color:#ffd466;
+}
+body[data-atmo="night"] .repo-box input::placeholder,
+body[data-atmo="twilight"] .repo-box input::placeholder{
+  color:rgba(240,224,234,.45);
+}
+body[data-atmo="night"] .chaos-seg button.on,
+body[data-atmo="twilight"] .chaos-seg button.on{
+  background:rgba(255,255,255,.20);color:#fff;
+}
+body[data-atmo="night"] .log p,
+body[data-atmo="twilight"] .log p{
+  background:rgba(26,22,44,.78);
+  border-color:rgba(255,232,244,.14);
+  color:#f5ebf0;
+  box-shadow:0 4px 12px rgba(8,6,20,.26);
+}
+body[data-atmo="night"] .log p b,
+body[data-atmo="twilight"] .log p b{
+  color:#ff8fb0;
+}
+body[data-atmo="night"] .act-btn:not(.primary):not(.br-btn),
+body[data-atmo="twilight"] .act-btn:not(.primary):not(.br-btn){
+  background:rgba(46,38,70,.88);
+  border-color:rgba(255,232,244,.16);
+  color:#f7eef3;
+  box-shadow:0 3px 0 rgba(8,6,20,.45);
+}
+body[data-atmo="night"] .act-btn.treat-btn,
+body[data-atmo="twilight"] .act-btn.treat-btn{
+  color:#9be897;background:rgba(34,62,46,.86);border-color:rgba(130,224,126,.28);
+}
+body[data-atmo="night"] .act-btn.ult-btn,
+body[data-atmo="twilight"] .act-btn.ult-btn{
+  color:#ffd478;background:rgba(66,46,24,.86);border-color:rgba(255,204,96,.30);
+}
+body[data-atmo="night"] .chip-btn.sound-on,
+body[data-atmo="twilight"] .chip-btn.sound-on{
+  color:#ff8fb0;background:rgba(235,84,125,.22);border-color:rgba(255,143,176,.42);
 }
