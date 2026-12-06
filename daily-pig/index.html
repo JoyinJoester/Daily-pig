@@ -14,6 +14,9 @@
     <div class="brand-cluster">
       <button type="button" class="ranch-pill" id="btnRosterToggle" title="展开 / 收起猪圈榜单">
         <span class="logo-wrap">
+          <svg class="m3e-cookie-bg" viewBox="0 0 100 100" aria-hidden="true">
+            <path d="M50 3C57 3 61 9 67 11C73 13 80 10 85 15C90 20 87 27 89 33C91 39 97 43 97 50C97 57 91 61 89 67C87 73 90 80 85 85C80 90 73 87 67 89C61 91 57 97 50 97C43 97 39 91 33 89C27 87 20 90 15 85C10 80 13 73 11 67C9 61 3 57 3 50C3 43 9 39 11 33C13 27 10 20 15 15C20 10 27 13 33 11C39 9 43 3 50 3Z"/>
+          </svg>
           <canvas id="logoPig" width="96" height="96"></canvas>
         </span>
         <span class="ranch-meta">
@@ -30,34 +33,63 @@
           <span class="sep hide-xs"></span>
           <span class="hide-xs king-stat"><b id="rcKing">-</b><i>最强</i></span>
         </span>
-        <span class="chev" aria-hidden="true">&#9662;</span>
+        <span class="chev" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none"><path d="M7 10l5 5 5-5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
       </button>
     </div>
 
     <div class="status-cluster">
-      <button type="button" class="atmo-chip" id="btnAtmo" title="点击随机切换天色与天气">
-        <span class="atmo-dot" id="atmoDot"></span>
-        <span id="atmoLabel">晴朗白天</span>
-      </button>
-      <div class="event-pill" id="eventPill" hidden>
-        <span class="event-name" id="eventPillText">猪圈巡游</span>
-        <span class="event-bar"><i id="eventPillBar"></i></span>
+      <div class="status-row">
+        <button type="button" class="atmo-chip" id="btnAtmo" title="点击随机切换天色与天气">
+          <span class="atmo-dot" id="atmoDot">
+            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+              <path fill="currentColor" d="M12 1.8l2.1 2.7 3.4-.6.6 3.4 2.7 2.1-1.6 3 1.6 3-2.7 2.1-.6 3.4-3.4-.6L12 22.2l-2.1-2.7-3.4.6-.6-3.4-2.7-2.1 1.6-3-1.6-3 2.7-2.1.6-3.4 3.4.6L12 1.8z"/>
+            </svg>
+          </span>
+          <span id="atmoLabel">晴朗白天</span>
+        </button>
+        <button type="button" class="hunt-launch" id="btnHunt">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M12 3l2.2 5.3L20 10.5l-5.8 2.2L12 18l-2.2-5.3L4 10.5l5.8-2.2L12 3z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+            <circle cx="18.5" cy="17.5" r="2" fill="currentColor"/>
+          </svg>
+          <span id="btnHuntText">点名挑战</span>
+        </button>
       </div>
-      <div class="br-hud" id="brHud" hidden>
-        <span class="br-live-dot"></span>
-        <span class="br-alive">存活 <b id="brAlive">0</b>/<i id="brTotal">0</i></span>
-        <span class="br-sep"></span>
-        <span class="br-phase" id="brPhase">第 1 圈</span>
-        <span class="br-sep hide-xs"></span>
-        <span class="br-killer hide-xs" id="brTopKiller">淘汰王 -</span>
+      <div class="event-pill" id="eventPill" hidden>
+        <span class="m3e-sparkle-ico" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="14" height="14"><path fill="currentColor" d="M12 2c.6 4.8 3.2 7.4 8 8-4.8.6-7.4 3.2-8 8-.6-4.8-3.2-7.4-8-8 4.8-.6 7.4-3.2 8-8z"/></svg>
+        </span>
+        <span class="event-name" id="eventPillText">猪圈巡游</span>
+        <span class="event-wave" aria-hidden="true">
+          <span class="event-wave-track">
+            <svg viewBox="0 0 80 10" preserveAspectRatio="none"><path d="M0 5Q5 1 10 5T20 5T30 5T40 5T50 5T60 5T70 5T80 5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+          </span>
+          <span class="event-wave-fill" id="eventPillBar">
+            <svg viewBox="0 0 80 10" preserveAspectRatio="none"><path d="M0 5Q5 1 10 5T20 5T30 5T40 5T50 5T60 5T70 5T80 5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg>
+          </span>
+        </span>
+      </div>
+      <div class="br-hud-wrap" id="brHud" hidden>
+        <div class="br-hud">
+          <span class="br-live-dot"></span>
+          <span class="br-alive">存活 <b id="brAlive">0</b>/<i id="brTotal">0</i></span>
+          <span class="br-sep"></span>
+          <span class="br-phase" id="brPhase">第 1 圈</span>
+          <span class="br-sep hide-xs"></span>
+          <span class="br-killer hide-xs" id="brTopKiller">淘汰王 -</span>
+          <button type="button" class="br-mode-chip" id="btnBrModeHud" title="切换分组模式">混战</button>
+        </div>
+        <div class="br-teams" id="brTeams" hidden></div>
       </div>
     </div>
 
     <div class="tools-cluster">
       <form class="repo-box" id="repoForm" autocomplete="off">
-        <svg class="ico search-ico" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-          <circle cx="9" cy="9" r="5.5" stroke="currentColor" stroke-width="2"/>
-          <path d="M13.5 13.5L17 17" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        <svg class="ico search-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="2.1"/>
+          <path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
         </svg>
         <input id="repoInput" placeholder="owner/repo，如 vuejs/core" spellcheck="false">
         <button type="submit" class="btn-load" id="loadBtn">拉取</button>
@@ -65,13 +97,13 @@
 
       <div class="mini-tools">
         <button type="button" class="chip-btn" id="btnRandomCrew" title="随机生成一窝全新猪猪">
-          <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-            <rect x="3" y="3" width="14" height="14" rx="3.5" stroke="currentColor" stroke-width="1.8"/>
-            <circle cx="7.2" cy="7.2" r="1.2" fill="currentColor"/>
-            <circle cx="12.8" cy="7.2" r="1.2" fill="currentColor"/>
-            <circle cx="10" cy="10" r="1.2" fill="currentColor"/>
-            <circle cx="7.2" cy="12.8" r="1.2" fill="currentColor"/>
-            <circle cx="12.8" cy="12.8" r="1.2" fill="currentColor"/>
+          <svg class="ico" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <rect x="3.5" y="3.5" width="17" height="17" rx="5" stroke="currentColor" stroke-width="2"/>
+            <circle cx="8.5" cy="8.5" r="1.4" fill="currentColor"/>
+            <circle cx="15.5" cy="8.5" r="1.4" fill="currentColor"/>
+            <circle cx="12" cy="12" r="1.4" fill="currentColor"/>
+            <circle cx="8.5" cy="15.5" r="1.4" fill="currentColor"/>
+            <circle cx="15.5" cy="15.5" r="1.4" fill="currentColor"/>
           </svg>
           <span class="hide-sm">随机猪群</span>
         </button>
@@ -83,9 +115,9 @@
         </div>
 
         <button type="button" class="chip-btn sound-btn" id="btnSound" title="开关牧场音效与氛围音（快捷键 M）" aria-pressed="false">
-          <svg class="ico ico-sound-off" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-            <path d="M3.5 8v4h3.2l4.3 3.5V4.5L6.7 8H3.5z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
-            <path d="M14 8l3.5 4M17.5 8L14 12" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+          <svg class="ico ico-sound-off" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M4 9.5v5h4l5 4v-13l-5 4H4z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+            <path d="M17 9.5l4 5M21 9.5l-4 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
           </svg>
           <span class="eq-bars" aria-hidden="true"><i></i><i></i><i></i></span>
           <span class="sound-txt hide-sm">音效</span>
@@ -94,13 +126,34 @@
     </div>
   </header>
 
+  <aside class="hunt-card" id="huntCard" aria-live="polite" hidden>
+    <div class="hunt-topline">
+      <span class="hunt-badge">
+        <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path fill="currentColor" d="M12 2c2.2 0 4 1.8 4 4 2.2 0 4 1.8 4 4 0 2.2-1.8 4-4 4 0 2.2-1.8 4-4 4-2.2 0-4-1.8-4-4-2.2 0-4-1.8-4-4 0-2.2 1.8-4 4-4 0-2.2 1.8-4 4-4z"/></svg>
+        牧场悬赏
+      </span>
+      <b id="huntBest">最佳 0</b>
+    </div>
+    <div class="hunt-target" id="huntTarget">限时点中三头猪，拿下黄金零食！</div>
+    <div class="hunt-progress"><span id="huntStep">3 个目标</span><span id="huntClock">25 秒</span></div>
+    <div class="hunt-track"><i id="huntTrackFill"></i></div>
+  </aside>
+
   <aside class="roster-drawer" id="rosterDrawer" hidden>
     <div class="roster-head">
+      <span class="roster-head-badge" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M12 2l2.4 3.1 3.9-.6-.5 3.9 3.1 2.4-2.1 3.3 2.1 3.3-3.1 2.4.5 3.9-3.9-.6L12 22l-2.4-3.1-3.9.6.5-3.9-3.1-2.4 2.1-3.3-2.1-3.3 3.1-2.4-.5-3.9 3.9.6L12 2z"/></svg>
+      </span>
       <div>
         <h2>猪圈花名册</h2>
-        <p>点小猪定位并逗它 · 点草地随手投喂</p>
+        <p>点小猪定位并逗它 · 点草地与地标互动</p>
       </div>
       <button type="button" class="x-mini" id="btnRosterClose" aria-label="关闭榜单">&times;</button>
+    </div>
+    <div class="roster-sort" id="rosterSort" role="group" aria-label="花名册排序">
+      <button type="button" data-sort="commits" class="on">按贡献</button>
+      <button type="button" data-sort="wins">按胜场</button>
+      <button type="button" data-sort="hp">按体力</button>
     </div>
     <div class="roster-list" id="rosterList"></div>
   </aside>
@@ -116,48 +169,48 @@
 
     <div class="acts" role="toolbar" aria-label="猪圈操作">
       <button type="button" class="act-btn br-btn" id="btnBR">
-        <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-          <path d="M10.5 2.5c.4 2.7-1.4 4.1-2.5 5.4-1.3 1.5-2 3-2 4.6a4.5 4.5 0 009 0c0-2.8-1.8-5.3-4.5-10z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
-          <path d="M10 11.2c.8.9 1.3 1.7 1.3 2.6a1.6 1.6 0 01-3.2 0c0-.9.7-1.7 1.9-2.6z" fill="currentColor"/>
+        <svg class="ico" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M12.6 3c.5 3.2-1.7 5-3 6.5-1.6 1.8-2.4 3.6-2.4 5.5a5.2 5.2 0 0010.4 0c0-3.3-2.1-6.3-5-12z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+          <path d="M12 13.4c1 1 1.6 2 1.6 3a2 2 0 01-4 0c0-1 .8-2 2.4-3z" fill="currentColor"/>
         </svg>
         <span id="btnBRText">大逃杀</span>
       </button>
       <button type="button" class="act-btn" id="btnEvent">
-        <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-          <path d="M10 2.8l1.9 4.5 4.9.4-3.7 3.2 1.1 4.8L10 13.1l-4.2 2.6 1.1-4.8-3.7-3.2 4.9-.4L10 2.8z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+        <svg class="ico" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M12 3l2.4 5.2 5.6.7-4.1 3.9 1 5.6L12 15.7l-4.9 2.7 1-5.6L4 8.9l5.6-.7L12 3z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
         </svg>
         <span>随机事件</span>
       </button>
 
       <button type="button" class="act-btn treat-btn" id="btnTreat">
-        <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-          <path d="M10 6.5c-3 0-5.2 2.2-5.2 5.2 0 3.2 2.4 5.5 5.2 5.5s5.2-2.3 5.2-5.5c0-3-2.2-5.2-5.2-5.2z" stroke="currentColor" stroke-width="1.7"/>
-          <path d="M10 6.5c0-2 1.2-3.5 3-3.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
-          <circle cx="8" cy="10.2" r="1" fill="currentColor"/>
+        <svg class="ico" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M12 7.5c-3.6 0-6.2 2.6-6.2 6.2 0 3.8 2.8 6.5 6.2 6.5s6.2-2.7 6.2-6.5c0-3.6-2.6-6.2-6.2-6.2z" stroke="currentColor" stroke-width="2"/>
+          <path d="M12 7.5c0-2.4 1.4-4.1 3.6-4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          <circle cx="9.6" cy="12" r="1.2" fill="currentColor"/>
         </svg>
         <span>撒零食</span>
       </button>
 
       <button type="button" class="act-btn ult-btn" id="btnUlt">
-        <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-          <circle cx="10" cy="10" r="7" stroke="currentColor" stroke-width="1.7"/>
-          <path d="M3.4 10h13.2M10 3v14M5.4 5.2c2.2 2.8 2.2 6.8 0 9.6M14.6 5.2c-2.2 2.8-2.2 6.8 0 9.6" stroke="currentColor" stroke-width="1.3"/>
+        <svg class="ico" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle cx="12" cy="12" r="8.2" stroke="currentColor" stroke-width="2"/>
+          <path d="M4.2 12h15.6M12 3.8v16.4M6.6 6.4c2.6 3.3 2.6 8 0 11.2M17.4 6.4c-2.6 3.3-2.6 8 0 11.2" stroke="currentColor" stroke-width="1.6"/>
         </svg>
         <span>放必杀</span>
       </button>
 
       <button type="button" class="act-btn primary" id="btnBadge">
-        <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-          <path d="M3.5 14.5l1.3-7.5 3.6 3.2L10 5.2l1.6 5 3.6-3.2 1.3 7.5H3.5z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
-          <path d="M4.5 17h11" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+        <svg class="ico" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M4.5 17.5L6 8.5l4.2 3.8L12 6.5l1.8 5.8L18 8.5l1.5 9h-15z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+          <path d="M5.5 20.2h13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
         </svg>
         <span>最强徽章</span>
       </button>
 
       <button type="button" class="act-btn icon-only" id="btnReset" title="重新开张">
-        <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-          <path d="M15.8 8A6.2 6.2 0 1016 12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
-          <path d="M16.2 4.4V8.2h-3.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <svg class="ico" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M19 9.5A7.5 7.5 0 1019.2 14.5" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
+          <path d="M19.5 5.2v4.6h-4.6" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
         <span class="show-xs">重开</span>
       </button>
@@ -190,30 +243,82 @@
     </div>
   </div>
 
+  <div class="modal" id="brSetupModal" hidden>
+    <div class="sheet br-setup-sheet">
+      <div class="sheet-head">
+        <div>
+          <span class="br-win-kicker">BATTLE ROYALE · SETUP</span>
+          <h2>大逃杀模式选择</h2>
+          <p class="sheet-sub">已恢复动态毒圈缩圈与属性平衡 · 支持组队协作免友伤</p>
+        </div>
+        <button type="button" class="x" id="btnBrSetupClose" aria-label="关闭">&times;</button>
+      </div>
+      <div class="br-mode-grid" id="brModeGrid" role="radiogroup" aria-label="选择对战分组">
+        <button type="button" class="br-mode-card on" data-teams="0">
+          <span class="br-mc-badge" style="--mc-bg:#ffe3ec;--mc-fg:#b62452">1P</span>
+          <strong>个人混战</strong>
+          <small>各自为战 · 毒圈决胜</small>
+        </button>
+        <button type="button" class="br-mode-card" data-teams="2">
+          <span class="br-mc-badge" style="--mc-bg:#ffe4ea;--mc-fg:#d12953">2V</span>
+          <strong>红蓝对抗</strong>
+          <small>2大阵营 · 团队配合</small>
+        </button>
+        <button type="button" class="br-mode-card" data-teams="3">
+          <span class="br-mc-badge" style="--mc-bg:#ddf6e6;--mc-fg:#157a48">3T</span>
+          <strong>三强争霸</strong>
+          <small>红蓝绿3队 · 三方角逐</small>
+        </button>
+        <button type="button" class="br-mode-card" data-teams="4">
+          <span class="br-mc-badge" style="--mc-bg:#ffefc9;--mc-fg:#ad5f04">4Q</span>
+          <strong>四方小队</strong>
+          <small>4支战队 · 多队混战</small>
+        </button>
+      </div>
+      <div class="br-setup-opts">
+        <label class="br-opt-pill" id="brBalanceWrap">
+          <input type="checkbox" id="brBalancedCheck" checked>
+          <span>按贡献 S 形均衡分队（防强猪扎堆）</span>
+        </label>
+        <span class="br-rule-note">缩圈 5 阶段 · 技能伤害/体力/大招已平衡</span>
+      </div>
+      <div class="sheet-acts">
+        <button type="button" id="btnBrStartGo" class="primary">立即开战</button>
+        <button type="button" id="btnBrSetupCancel">先逛牧场</button>
+      </div>
+    </div>
+  </div>
+
   <div class="modal" id="brModal" hidden>
     <div class="sheet br-sheet">
       <div class="sheet-head">
         <div>
-          <span class="br-win-kicker">BATTLE ROYALE CHAMPION</span>
+          <span class="br-win-kicker" id="brWinKicker">BATTLE ROYALE CHAMPION</span>
           <h2 id="brWinTitle">大吉大利，今晚吃猪！</h2>
         </div>
         <button type="button" class="x" id="btnBrClose" aria-label="关闭">&times;</button>
       </div>
       <div class="br-winner-card">
         <div class="br-winner-avatar">
+          <svg class="m3e-cookie-bg" viewBox="0 0 100 100" aria-hidden="true">
+            <path d="M50 3C57 3 61 9 67 11C73 13 80 10 85 15C90 20 87 27 89 33C91 39 97 43 97 50C97 57 91 61 89 67C87 73 90 80 85 85C80 90 73 87 67 89C61 91 57 97 50 97C43 97 39 91 33 89C27 87 20 90 15 85C10 80 13 73 11 67C9 61 3 57 3 50C3 43 9 39 11 33C13 27 10 20 15 15C20 10 27 13 33 11C39 9 43 3 50 3Z"/>
+          </svg>
           <canvas id="brWinnerCanvas" width="160" height="160"></canvas>
         </div>
         <div class="br-winner-info">
           <div class="br-winner-name-row">
             <strong id="brWinName">-</strong>
             <span class="br-winner-trait" id="brWinTrait">-</span>
+            <span class="br-win-team-pill" id="brWinTeamPill" hidden>-</span>
           </div>
           <p class="br-winner-stats" id="brWinStats">0 淘汰 · 存活 0s</p>
+          <p class="br-win-mates" id="brWinMates" hidden></p>
         </div>
       </div>
       <div class="br-podium" id="brPodium"></div>
       <div class="sheet-acts">
         <button type="button" id="btnBrAgain" class="primary">再来一局大逃杀</button>
+        <button type="button" id="btnBrSwitch">切换分组</button>
         <button type="button" id="btnBrBadge">导出吃鸡徽章</button>
         <button type="button" id="btnBrExit">返回日常牧场</button>
       </div>
